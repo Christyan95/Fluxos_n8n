@@ -4,3 +4,4 @@ Fluxos de automação organizados por pasta.
 
 - [Relatório de Desfazimento](./Relatorio_Desfazimento/README.md)
 - [Automação de Cobrança](./Automacao_Cobranca/README.md)
+- [Integração de Arquivo Diário](./Integracao_Arquivo_Diario/README.md)
