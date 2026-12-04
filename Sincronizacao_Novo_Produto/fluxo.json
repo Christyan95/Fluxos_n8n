@@ -1,0 +1,1839 @@
+{
+  "id": "PUBLIC_WORKFLOW_ID",
+  "name": "Sincronização ERP Novo Produto",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "# 📋 ERP SOURCE - NOVO PRODUTO (`RN-PROD-ERP SOURCE-001`)\n**Topologia C — Sincronização Diária Enxuta (SQL ERP Source → SharePoint A:R)**\n\n- **Gatilho:** Segunda a sexta-feira às 07h00 (`America/Sao_Paulo`)\n- **Origem:** SQL ERP Source (`COMPANY_ID = 6`), travado por `RN-01` (vazio ou duplicado)\n- **Destino:** `Catálogo Mestre.xlsx` → Aba `Sync Data` → Intervalo **`A:R`** (`S+` intocadas)\n- **Reconciliação:** `RN-02` (trava planilha), `RN-03` (inclusão em bloco), `RN-04` (updates `$batch` 20/lote), `RN-05` (sem alteração), `RN-06` (órfãos preservados)\n- **Resiliência:** `retryOnFail` nativo nos nós I/O + fechamento garantido de sessão + alertas HTML Example Organization + `Error Workflow` (`bXSEg2wH4VBVN38v`) + `Call de Sucesso` (`D3Y4rVjJUGAYhpkz`)",
+        "height": 440,
+        "width": 1320,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        -20
+      ],
+      "id": "cc3a7b39-9e27-560a-a6b9-533c0d8e908a",
+      "name": "Sticky Note Doc Visão Geral"
+    },
+    {
+      "parameters": {
+        "content": "## 01 · Gatilho\nDisparo seg-sex às 07h00 (`America/Sao_Paulo`).",
+        "height": 360,
+        "width": 280,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        240,
+        460
+      ],
+      "id": "2f5a675b-f833-55e2-a8b9-ae7f1e2063f4",
+      "name": "Sticky Note Fase 01"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * 1-5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        304,
+        640
+      ],
+      "id": "08bb5293-9101-4b22-ba46-2210b18cf99a",
+      "name": "Agendamento Diário (07h00 Seg-Sex)",
+      "notesInFlow": true,
+      "notes": "⏰ Disparo seg-sex às 07h00 (SP)"
+    },
+    {
+      "parameters": {
+        "content": "## 02 · Parâmetros & Pre-flight SharePoint\nCentraliza configurações (R6), valida parâmetros e resolve `siteId`, `driveId` e `itemId` antes do ERP.",
+        "height": 560,
+        "width": 1440,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        552,
+        460
+      ],
+      "id": "a0fc6938-25e2-5bfd-b9c6-f230c6ec5a23",
+      "name": "Sticky Note Fase 02"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5b5e87af-ccfe-501a-b235-643c3bb373cd",
+              "name": "DATA_MANUAL",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "412c8a7e-f65d-5ec2-886e-ee6a9786658c",
+              "name": "DATA_REFERENCIA",
+              "value": "={{ ($json.DATA_MANUAL && String($json.DATA_MANUAL).trim()) ? String($json.DATA_MANUAL).trim() : $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}",
+              "type": "string"
+            },
+            {
+              "id": "b6246023-e23f-59bb-8748-a8cc2d1c8eea",
+              "name": "DATA_PROCESSAMENTO",
+              "value": "={{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}",
+              "type": "string"
+            },
+            {
+              "id": "1410cab3-7910-55b9-b501-9cc1562c1a82",
+              "name": "ANO_REFERENCIA",
+              "value": "={{ $now.setZone('America/Sao_Paulo').toFormat('yyyy') }}",
+              "type": "string"
+            },
+            {
+              "id": "99f4d9c6-824c-53f3-b28d-73c942c43422",
+              "name": "COMPANY_ID",
+              "value": "={{ Number($env.SOURCE_COMPANY_ID) }}",
+              "type": "number"
+            },
+            {
+              "id": "2d13aabf-3c27-5bc5-a915-b764713a4e8e",
+              "name": "NOME_ARQUIVO",
+              "value": "={{ $env.CLOUD_FILE_NAME }}",
+              "type": "string"
+            },
+            {
+              "id": "e28d8154-ca01-52d5-b09d-c8f998101dfb",
+              "name": "ABA_PLANILHA",
+              "value": "={{ $env.CLOUD_WORKSHEET_NAME }}",
+              "type": "string"
+            },
+            {
+              "id": "67b14400-c0fa-5350-bcfe-d79a91f72911",
+              "name": "SHAREPOINT_HOSTNAME",
+              "value": "={{ $env.CLOUD_TENANT_HOSTNAME }}",
+              "type": "string"
+            },
+            {
+              "id": "553ab7f5-4760-5c2d-9376-8b52302f2e84",
+              "name": "SHAREPOINT_SITE_PATH",
+              "value": "={{ $env.CLOUD_SITE_PATH }}",
+              "type": "string"
+            },
+            {
+              "id": "d4b63027-86a6-597b-9e4c-7777b0ffbb89",
+              "name": "SHAREPOINT_FILE_PATH",
+              "value": "={{ $env.CLOUD_FILE_PATH }}",
+              "type": "string"
+            },
+            {
+              "id": "573253f2-16ff-5cbf-81d0-2ecda28ea0c6",
+              "name": "SHAREPOINT_DESTINO_EXIBICAO",
+              "value": "={{ $env.CLOUD_DESTINATION_LABEL }}",
+              "type": "string"
+            },
+            {
+              "id": "5928f323-adb3-5add-88bb-e605876ea1e5",
+              "name": "SHAREPOINT_FILE_URL",
+              "value": "={{ $env.CLOUD_FILE_URL }}",
+              "type": "string"
+            },
+            {
+              "id": "1e246178-9abc-574b-9d17-9095ab2db119",
+              "name": "SHAREPOINT_FOLDER_URL",
+              "value": "={{ $env.CLOUD_FOLDER_URL }}",
+              "type": "string"
+            },
+            {
+              "id": "70d12adb-c08a-5dc6-acf1-24fcd2bbacf3",
+              "name": "BATCH_SIZE_UPDATES",
+              "value": 20,
+              "type": "number"
+            },
+            {
+              "id": "d94c1b91-09cb-5d96-a61c-1f7f6da107f9",
+              "name": "MAX_TENTATIVAS_LOCK",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "ab95da96-3154-5839-b6aa-9cc4c1902cc8",
+              "name": "ESPERA_LOCK_MINUTOS",
+              "value": 10,
+              "type": "number"
+            },
+            {
+              "id": "050ebcf3-df43-5c76-ba67-5a234bbcdd16",
+              "name": "EMAIL_FROM",
+              "value": "={{ $env.NOTIFY_FROM }}",
+              "type": "string"
+            },
+            {
+              "id": "56c54100-e1b7-5d77-8a4c-6b78c334ece4",
+              "name": "EMAIL_TO",
+              "value": "={{ $env.NOTIFY_TO }}",
+              "type": "string"
+            },
+            {
+              "id": "c706a8bc-b77a-58df-b1af-a199fc406f62",
+              "name": "EMAIL_BCC",
+              "value": "={{ $env.NOTIFY_BCC }}",
+              "type": "string"
+            },
+            {
+              "id": "d6e1acd9-df77-5ef2-8dbd-499e8a5f25e8",
+              "name": "ASSUNTO_BASE",
+              "value": "[ERP Source → SharePoint] Catálogo Mestre",
+              "type": "string"
+            },
+            {
+              "id": "e7126dcd-9d86-521b-aa51-15f4c3fbecca",
+              "name": "ASSUNTO_ERRO",
+              "value": "={{ '[ERRO] Sincronização Catálogo Mestre - ' + (($json.DATA_MANUAL && String($json.DATA_MANUAL).trim()) ? String($json.DATA_MANUAL).trim() : $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy')) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        616,
+        640
+      ],
+      "id": "e04407ea-0626-4824-9e76-98d18ee14dcc",
+      "name": "Definir Parâmetros",
+      "notesInFlow": true,
+      "notes": "⚙️ Single Source of Truth + EMAIL_BCC"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Validar parâmetros centralizados (DATA_MANUAL, COMPANY_ID, EMAIL_BCC) e montar rotas codificadas do Graph API\n * @entrada  Parâmetros do nó 'Definir Parâmetros'\n * @saida    Contrato validado com dataReferencia, codiEmp e URLs seguras para SharePoint/Graph API\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst dataManual = String(params.DATA_MANUAL || '').trim();\n\nconst refDate = dataManual\n  ? DateTime.fromFormat(dataManual, 'dd/MM/yyyy', { zone: 'America/Sao_Paulo' })\n  : DateTime.now().setZone('America/Sao_Paulo');\n\nif (!refDate.isValid) {\n  throw new Error(\n    `[ERRO DE PARÂMETRO] DATA_MANUAL inválida (\"${dataManual}\"). Utilize o formato estrito dd/MM/yyyy.`\n  );\n}\n\nconst codiEmp = Number(params.COMPANY_ID);\nif (!Number.isInteger(codiEmp) || codiEmp <= 0) {\n  throw new Error(`[ERRO DE PARÂMETRO] COMPANY_ID inválido (\"${params.COMPANY_ID}\"). Informe inteiro positivo.`);\n}\n\nconst emailBcc = String(params.EMAIL_BCC || '').trim();\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(emailBcc)) {\n  throw new Error('[ERRO DE GOVERNANÇA] EMAIL_BCC obrigatório ausente ou divergente da política corporativa.');\n}\n\nconst batchSizeUpdates = Number(params.BATCH_SIZE_UPDATES || 20);\nif (!Number.isInteger(batchSizeUpdates) || batchSizeUpdates < 1 || batchSizeUpdates > 20) {\n  throw new Error('[ERRO DE PARÂMETRO] BATCH_SIZE_UPDATES deve estar entre 1 e 20 (limite do Microsoft Graph $batch).');\n}\n\nconst maxTentativasLock = Number(params.MAX_TENTATIVAS_LOCK || 3);\nconst esperaLockMinutos = Number(params.ESPERA_LOCK_MINUTOS || 10);\n\nconst hostname = String(params.SHAREPOINT_HOSTNAME || '').trim();\nconst sitePathRaw = String(params.SHAREPOINT_SITE_PATH || '').trim();\nconst filePathRaw = String(params.SHAREPOINT_FILE_PATH || '').trim();\nconst abaPlanilha = String(params.ABA_PLANILHA || '').trim();\n\nif (!hostname || !sitePathRaw || !filePathRaw || !abaPlanilha) {\n  throw new Error('[ERRO DE PARÂMETRO] Parâmetros de destino SharePoint incompletos em Definir Parâmetros.');\n}\n\nconst sitePathNormalized = '/' + sitePathRaw\n  .split('/')\n  .filter(Boolean)\n  .map((seg) => encodeURIComponent(seg))\n  .join('/');\nconst encodedFilePath = filePathRaw\n  .split('/')\n  .filter(Boolean)\n  .map((seg) => encodeURIComponent(seg))\n  .join('/');\n\nconst abaOData = encodeURIComponent(abaPlanilha.replace(/'/g, \"''\"));\nconst graphSiteLookupUrl = `https://graph.microsoft.com/v1.0/sites/${encodeURIComponent(hostname)}:${sitePathNormalized}?$select=id,webUrl`;\n\nconst dataReferencia = refDate.toFormat('dd/MM/yyyy');\nconst dataProcessamento = DateTime.now().setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss');\n\nreturn [\n  {\n    json: {\n      dataReferencia,\n      dataProcessamento,\n      codiEmp,\n      batchSizeUpdates,\n      maxTentativasLock,\n      esperaLockMinutos,\n      abaOData,\n      encodedFilePath,\n      graphSiteLookupUrl,\n      assuntoErro: `[ERRO] Sincronização Catálogo Mestre - ${dataReferencia}`\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        856,
+        640
+      ],
+      "id": "d6f24c27-990e-5db1-9eb8-cc3045edc2b9",
+      "name": "Validar Parâmetros e Montar Rotas",
+      "notesInFlow": true,
+      "notes": "🛡️ Valida DATA_MANUAL e codifica URL"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.graphSiteLookupUrl }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1096,
+        640
+      ],
+      "id": "736ec443-4e06-520e-92dc-eee36f6830ba",
+      "name": "Obter Site SharePoint - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "🔎 Pre-flight 1: resolve siteId"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4fe8f9bf-e9e1-5580-8bab-5d187279b9a8",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "f99deba6-c405-5b69-9cad-48d8300bf1aa",
+              "leftValue": "={{ Boolean($json.body && $json.body.id) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1336,
+        640
+      ],
+      "id": "ee444e74-6986-59b5-9341-314c9f6ef1f7",
+      "name": "Site SharePoint Acessível?",
+      "notesInFlow": true,
+      "notes": "🚦 Gate siteId antes do arquivo"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ '[FALHA PRE-FLIGHT] Site SharePoint indisponível em ' + $workflow.name + '. HTTP ' + ($json.statusCode ?? 'N/A') + ' ao acessar ' + $('Definir Parâmetros').first().json.SHAREPOINT_SITE_PATH + '. Detalhe: ' + JSON.stringify($json.body?.error?.message || $json.body || 'Sem resposta') }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1336,
+        840
+      ],
+      "id": "0f50dc88-3b3a-560d-bcac-fca2e65aea86",
+      "name": "Erro: Site SharePoint Inacessível",
+      "notesInFlow": true,
+      "notes": "🚨 Falha Pre-flight Site SP"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://graph.microsoft.com/v1.0/sites/' + $json.body.id + '/drive/root:/' + $('Validar Parâmetros e Montar Rotas').first().json.encodedFilePath + '?$select=id,name,webUrl,parentReference' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1576,
+        640
+      ],
+      "id": "4d6ce3a5-ae67-594d-9cb8-a60db96851d5",
+      "name": "Verificar Arquivo SharePoint - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "🔎 Pre-flight 2: obtém driveId e itemId"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8c3dc467-ded8-5a9d-80ee-8b174f6eb859",
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "f9359490-158f-5654-b3e2-f6d0c6085e48",
+              "leftValue": "={{ Boolean($json.body && $json.body.id && $json.body.parentReference && $json.body.parentReference.driveId) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1816,
+        640
+      ],
+      "id": "8d4c61df-2d4d-4bbb-b522-2ff52ffff2df",
+      "name": "Arquivo SharePoint Acessível?",
+      "notesInFlow": true,
+      "notes": "🚦 Gate arquivo antes do SQL"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ '[FALHA PRE-FLIGHT] Origem/Destino indisponível em ' + $workflow.name + '. HTTP ' + ($json.statusCode ?? 'N/A') + ' ao acessar ' + $('Definir Parâmetros').first().json.SHAREPOINT_FILE_PATH + '. Detalhe: ' + JSON.stringify($json.body?.error?.message || $json.body || 'Sem resposta') }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1816,
+        840
+      ],
+      "id": "d695b402-d91f-5dbb-8a00-4efe50966d5e",
+      "name": "Erro: Arquivo SharePoint Inacessível",
+      "notesInFlow": true,
+      "notes": "🚨 Falha Pre-flight SharePoint"
+    },
+    {
+      "parameters": {
+        "content": "## 03 · Coleta SQL & Trava Origem (RN-01)\nConsulta ERP ERP Source (`COMPANY_ID = 6`) e bloqueia retorno vazio ou `ITEM_CODE` duplicado antes da sessão.",
+        "height": 560,
+        "width": 1000,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2024,
+        460
+      ],
+      "id": "4ec317c1-7543-5144-b2df-40902380da5f",
+      "name": "Sticky Note Fase 03"
+    },
+    {
+      "parameters": {
+        "query": "=SELECT\n    TRIM(TO_CHAR(ps.ITEM_CODE))                          AS ITEM_CODE,\n    TRIM(ps.ITEM_NAME)                                   AS ITEM_NAME,\n    TRIM(TO_CHAR(pd.TAX_CODE))                          AS TAX_CODE,\n    ps.CATEGORY_CODE                                         AS CATEGORY_CODE,\n    TRIM(g.CATEGORY_NAME)                                    AS CATEGORY_NAME,\n    ps.SUBCATEGORY_CODE                                         AS SUBCATEGORY_CODE,\n    TRIM(sg.SUBCATEGORY_NAME)                                   AS SUBCATEGORY_NAME,\n    ps.TYPE_CODE                                         AS TYPE_CODE,\n    TRIM(tp.TYPE_NAME)                                   AS TYPE_NAME,\n    dp.COMPANY_ID                                         AS COMPANY_ID,\n    TRIM(ce.COMPANY_NAME)                                   AS COMPANY_NAME,\n    dp.COMMERCIAL_CODE                                         AS COMMERCIAL_CODE,\n    TRIM(cp.COMMERCIAL_NAME)                                   AS COMMERCIAL_NAME,\n    dp.STATUS_CODE                                         AS STATUS_CODE,\n    TRIM(ep.STATUS_NAME)                                   AS STATUS_NAME,\n    dp.APPLICATION_CODE                                         AS APPLICATION_CODE,\n    TRIM(apc.APPLICATION_NAME)                                  AS APPLICATION_NAME,\n    CASE\n        WHEN ps.CREATED_AT IS NOT NULL\n        THEN TO_CHAR(ps.CREATED_AT, 'DD/MM/YYYY HH24:MI:SS')\n        ELSE ''\n    END                                                 AS CREATED_AT\nFROM PRODSERV ps\nINNER JOIN PRODUTO pd\n    ON pd.ITEM_CODE = ps.ITEM_CODE\nINNER JOIN DADOSPRO dp\n    ON dp.ITEM_CODE = ps.ITEM_CODE\nLEFT JOIN GRUPO g\n    ON g.CATEGORY_CODE = ps.CATEGORY_CODE\nLEFT JOIN SUBGRUPO sg\n    ON sg.SUBCATEGORY_CODE = ps.SUBCATEGORY_CODE\n   AND sg.CATEGORY_CODE = ps.CATEGORY_CODE\nLEFT JOIN TIPOPRODU tp\n    ON tp.TYPE_CODE = ps.TYPE_CODE\nLEFT JOIN CADEMP ce\n    ON ce.COMPANY_ID = dp.COMPANY_ID\nLEFT JOIN COMPPRO cp\n    ON cp.COMMERCIAL_CODE = dp.COMMERCIAL_CODE\nLEFT JOIN ESTAPRO ep\n    ON ep.STATUS_CODE = dp.STATUS_CODE\nLEFT JOIN ALIQPISCOFINS apc\n    ON apc.APPLICATION_CODE = dp.APPLICATION_CODE\nWHERE dp.COMPANY_ID = {{ Number($('Validar Parâmetros e Montar Rotas').first().json.codiEmp) }}\nORDER BY ps.ITEM_CODE"
+      },
+      "type": "n8n-nodes-oracle-database-parameterization.SQL Database with Parameterization",
+      "typeVersion": 1,
+      "position": [
+        2088,
+        640
+      ],
+      "id": "dc7480de-ca33-4fcb-aa9e-e1cc6d3912bb",
+      "name": "SQL Database",
+      "notesInFlow": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oracleCredentials": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "SQL_ReadOnly"
+        }
+      },
+      "notes": "🔎 Consulta ERP Source (COMPANY_ID dinâmico)",
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Validar integridade da origem SQL (RN-01: retorno > 0 e zero duplicidade em ITEM_CODE) e normalizar os 18 campos\n * @entrada  Linhas do nó 'SQL Database' (aceita itens planos, { rows/data/result }, metaData+arrays ou arrays posicionais)\n * @saida    Item único consolidado { rn01Ok, driveId, itemId, oracleRecords, totalSQL, erroResumo }\n */\nconst params = $('Definir Parâmetros').first().json;\nconst rotas = $('Validar Parâmetros e Montar Rotas').first().json;\nconst spMeta = $('Verificar Arquivo SharePoint - Graph API').first().json.body;\n\nconst driveId = spMeta.parentReference.driveId;\nconst itemId = spMeta.id;\nconst webUrl = spMeta.webUrl || params.SHAREPOINT_FILE_URL;\n\nconst COL_ALIASES = [\n  'ITEM_CODE', 'ITEM_NAME', 'TAX_CODE', 'CATEGORY_CODE', 'CATEGORY_NAME',\n  'SUBCATEGORY_CODE', 'SUBCATEGORY_NAME', 'TYPE_CODE', 'TYPE_NAME', 'COMPANY_ID',\n  'COMPANY_NAME', 'COMMERCIAL_CODE', 'COMMERCIAL_NAME', 'STATUS_CODE', 'STATUS_NAME',\n  'APPLICATION_CODE', 'APPLICATION_NAME', 'CREATED_AT'\n];\n\nconst arrayToObj = (arr, metaData) => {\n  const obj = {};\n  for (let i = 0; i < arr.length; i++) {\n    const colName = metaData && metaData[i] && metaData[i].name\n      ? String(metaData[i].name)\n      : (COL_ALIASES[i] || `COL_${i}`);\n    obj[colName] = arr[i];\n  }\n  return obj;\n};\n\nconst rawInputItems = $input.all()\n  .map((item) => item.json)\n  .filter((obj) => obj && (Array.isArray(obj) ? obj.length > 0 : Object.keys(obj).length > 0));\n\nlet rawRows = [];\nfor (const entry of rawInputItems) {\n  if (Array.isArray(entry)) {\n    rawRows.push(arrayToObj(entry, null));\n  } else if (Array.isArray(entry.rows)) {\n    for (const r of entry.rows) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.metaData) : r);\n    }\n  } else if (entry.result && Array.isArray(entry.result.rows)) {\n    for (const r of entry.result.rows) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.result.metaData) : r);\n    }\n  } else if (Array.isArray(entry.data)) {\n    for (const r of entry.data) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.metaData) : r);\n    }\n  } else if (Array.isArray(entry.result)) {\n    for (const r of entry.result) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.metaData) : r);\n    }\n  } else if (Array.isArray(entry.results)) {\n    for (const r of entry.results) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.metaData) : r);\n    }\n  } else if (Array.isArray(entry.records)) {\n    for (const r of entry.records) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.metaData) : r);\n    }\n  } else if (Array.isArray(entry.output)) {\n    for (const r of entry.output) {\n      rawRows.push(Array.isArray(r) ? arrayToObj(r, entry.metaData) : r);\n    }\n  } else if (entry['0'] !== undefined && entry['ITEM_CODE'] === undefined && entry['codi_psv'] === undefined) {\n    const arr = COL_ALIASES.map((_, idx) => entry[String(idx)]);\n    rawRows.push(arrayToObj(arr, null));\n  } else {\n    rawRows.push(entry);\n  }\n}\n\nrawRows = rawRows.filter((obj) => obj && Object.keys(obj).length > 0);\n\nconst getVal = (row, key) => {\n  if (row[key] !== undefined) return row[key];\n  const upper = key.toUpperCase();\n  if (row[upper] !== undefined) return row[upper];\n  const lower = key.toLowerCase();\n  if (row[lower] !== undefined) return row[lower];\n  return null;\n};\n\nconst normStr = (v) => (v === null || v === undefined ? '' : String(v).trim());\nconst toExcelNum = (v) => {\n  if (v === null || v === undefined) return '';\n  const s = String(v).trim();\n  if (s === '') return '';\n  const n = Number(s);\n  return Number.isFinite(n) ? n : s;\n};\n\nlet rn01Ok = true;\nlet erroCausa = '';\nconst seen = new Set();\nconst duplicados = [];\nconst emptyPkRows = [];\nlet firstEmptySample = '';\nconst oracleRecords = [];\n\nif (rawRows.length === 0) {\n  rn01Ok = false;\n  erroCausa = `Consulta SQL no SQL ERP Source retornou 0 registros para COMPANY_ID = ${rotas.codiEmp}.`;\n} else {\n  for (let idx = 0; idx < rawRows.length; idx++) {\n    const r = rawRows[idx];\n    const codiPsv = normStr(getVal(r, 'ITEM_CODE'));\n    if (!codiPsv) {\n      emptyPkRows.push(idx + 1);\n      if (!firstEmptySample) {\n        const keys = Object.keys(r || {}).join(', ');\n        firstEmptySample = `Chaves=[${keys}] Amostra=${JSON.stringify(r).slice(0, 260)}`;\n      }\n      continue;\n    }\n    if (seen.has(codiPsv)) {\n      duplicados.push(codiPsv);\n    } else {\n      seen.add(codiPsv);\n    }\n\n    oracleRecords.push({\n      codiPsv,\n      values: [\n        codiPsv,\n        normStr(getVal(r, 'ITEM_NAME')),\n        normStr(getVal(r, 'TAX_CODE')),\n        toExcelNum(getVal(r, 'CATEGORY_CODE')),\n        normStr(getVal(r, 'CATEGORY_NAME')),\n        toExcelNum(getVal(r, 'SUBCATEGORY_CODE')),\n        normStr(getVal(r, 'SUBCATEGORY_NAME')),\n        toExcelNum(getVal(r, 'TYPE_CODE')),\n        normStr(getVal(r, 'TYPE_NAME')),\n        toExcelNum(getVal(r, 'COMPANY_ID')),\n        normStr(getVal(r, 'COMPANY_NAME')),\n        toExcelNum(getVal(r, 'COMMERCIAL_CODE')),\n        normStr(getVal(r, 'COMMERCIAL_NAME')),\n        toExcelNum(getVal(r, 'STATUS_CODE')),\n        normStr(getVal(r, 'STATUS_NAME')),\n        toExcelNum(getVal(r, 'APPLICATION_CODE')),\n        normStr(getVal(r, 'APPLICATION_NAME')),\n        normStr(getVal(r, 'CREATED_AT'))\n      ]\n    });\n  }\n\n  if (emptyPkRows.length > 0) {\n    rn01Ok = false;\n    erroCausa = `Foram encontrados ${emptyPkRows.length} registro(s) com ITEM_CODE nulo/vazio no retorno do SQL (${firstEmptySample}).`;\n  } else if (duplicados.length > 0) {\n    rn01Ok = false;\n    const amostra = Array.from(new Set(duplicados)).slice(0, 15).join(', ');\n    erroCausa = `Duplicidade detectada em ITEM_CODE no retorno do SQL (${duplicados.length} ocorrência(s)): ${amostra}. Verifique o JOIN de SUBGRUPO.`;\n  }\n}\n\nreturn [\n  {\n    json: {\n      rn01Ok,\n      erroResumo: rn01Ok ? '' : `[RN-01] ${erroCausa}`,\n      driveId,\n      itemId,\n      webUrl,\n      totalSQL: oracleRecords.length,\n      oracleRecords\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2328,
+        640
+      ],
+      "id": "4ad81946-f89c-57fc-b262-b5b0320f8257",
+      "name": "Validar Integridade Origem (RN-01)",
+      "notesInFlow": true,
+      "notes": "🛡️ RN-01: bloqueia vazio/duplicado"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6d7fa0e4-b3c8-5aae-a7cd-142799f41279",
+              "leftValue": "={{ $json.rn01Ok }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2568,
+        640
+      ],
+      "id": "ab93731a-8031-4cd0-ade6-14ebe575f319",
+      "name": "Origem SQL Íntegra?",
+      "notesInFlow": true,
+      "notes": "🚦 Gate RN-01 antes da sessão"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $('Validar Integridade Origem (RN-01)').first().json.erroResumo }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        2568,
+        840
+      ],
+      "id": "d6a90503-da94-5d4c-966c-e712738d1bab",
+      "name": "Erro: Falha de Integridade na Origem (RN-01)",
+      "notesInFlow": true,
+      "notes": "🚨 Aborto RN-01 -> Error Workflow"
+    },
+    {
+      "parameters": {
+        "content": "## 04 · Sessão Graph API & Leitura A:R\nAbre sessão persistente no Excel, lê `usedRange` e traz exclusivamente colunas `A:R`.",
+        "height": 560,
+        "width": 1240,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3056,
+        460
+      ],
+      "id": "69a05664-6fd8-58b0-af52-4004df0f22ee",
+      "name": "Sticky Note Fase 04"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://graph.microsoft.com/v1.0/drives/' + $json.driveId + '/items/' + $json.itemId + '/workbook/createSession' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"persistChanges\": true\n}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        640
+      ],
+      "id": "99ebbb64-35e8-579a-80ff-6eb2a902227c",
+      "name": "Abrir Sessão Persistente - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 10000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "☁️ createSession persistChanges:true"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Validar abertura de sessão persistente no Graph API\n */\nconst resp = $input.first().json;\nconst statusCode = Number(resp.statusCode || 0);\nconst body = resp.body || {};\nconst sessionId = body.id ? String(body.id) : '';\nconst sessaoOk = (statusCode === 200 || statusCode === 201) && Boolean(sessionId);\n\nlet erroResumo = '';\nif (!sessaoOk) {\n  if (statusCode === 423) {\n    erroResumo = '[SESSAO_GRAPH] Arquivo bloqueado para edição exclusiva no Excel/SharePoint (HTTP 423 Locked). Feche Catálogo Mestre.xlsx e reexecute.';\n  } else if (statusCode === 429) {\n    erroResumo = '[SESSAO_GRAPH] Limite de requisições do Microsoft Graph atingido (HTTP 429 Too Many Requests).';\n  } else {\n    const apiMsg = body?.error?.message || JSON.stringify(body).slice(0, 300);\n    erroResumo = `[SESSAO_GRAPH] Falha HTTP ${statusCode || 'REDE'} ao abrir sessão no SharePoint: ${apiMsg}`;\n  }\n}\n\nreturn [{ json: { sessaoOk, sessionId, erroResumo } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        640
+      ],
+      "id": "8a4c055c-1d76-5457-8ea0-fb46e4718d1b",
+      "name": "Avaliar Abertura de Sessão",
+      "notesInFlow": true,
+      "notes": "🛡️ Valida sessionId"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ed5a4f3f-5955-5dfc-9c92-7aff74dbbeb9",
+              "leftValue": "={{ $json.sessaoOk }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3600,
+        640
+      ],
+      "id": "dca0256f-30f1-4c8e-aba4-3388d71f1a5b",
+      "name": "Sessão Aberta?",
+      "notesInFlow": true,
+      "notes": "🚦 Verifica sessionId válido"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $('Avaliar Abertura de Sessão').first().json.erroResumo }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        840
+      ],
+      "id": "4f6a5872-5f20-5d36-aabf-6fba098ebd3a",
+      "name": "Erro: Falha ao Abrir Sessão SharePoint",
+      "notesInFlow": true,
+      "notes": "🚨 Falha sessão -> Error Workflow"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://graph.microsoft.com/v1.0/drives/' + $('Validar Integridade Origem (RN-01)').first().json.driveId + '/items/' + $('Validar Integridade Origem (RN-01)').first().json.itemId + \"/workbook/worksheets('\" + $('Validar Parâmetros e Montar Rotas').first().json.abaOData + \"')/usedRange(valuesOnly=true)?$select=rowCount\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "workbook-session-id",
+              "value": "={{ $('Sessão Aberta?').first().json.sessionId }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3840,
+        640
+      ],
+      "id": "c823d3cc-eb64-53a2-bdf5-f77975391ddb",
+      "name": "Obter Última Linha Usada - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "🔎 Lê rowCount sem trafegar S+"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://graph.microsoft.com/v1.0/drives/' + $('Validar Integridade Origem (RN-01)').first().json.driveId + '/items/' + $('Validar Integridade Origem (RN-01)').first().json.itemId + \"/workbook/worksheets('\" + $('Validar Parâmetros e Montar Rotas').first().json.abaOData + \"')/range(address='A1:R\" + Math.max(Number($json.body?.rowCount || 1), 1) + \"')?$select=values\" }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "workbook-session-id",
+              "value": "={{ $('Sessão Aberta?').first().json.sessionId }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4080,
+        640
+      ],
+      "id": "9df58ce1-daba-5114-9e65-c163267a9062",
+      "name": "Ler Intervalo A:R da Planilha - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "📄 Lê exclusivamente colunas A:R"
+    },
+    {
+      "parameters": {
+        "content": "## 05 · Validação RN-02, Atualizações e Novos Produtos (A:R)\n1) Bloqueia duplicidade em `A` (`RN-02`) · 2) Se algum produto existente mudou (`B:R`), atualiza em lotes de 20 (`$batch`) · 3) Se há produtos novos, insere no final de `A:R` sem tocar em `S+`.",
+        "height": 760,
+        "width": 1920,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4328,
+        460
+      ],
+      "id": "986de8c6-1242-5e80-b921-2e2ca20b322e",
+      "name": "Sticky Note Fase 05"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Validar integridade da planilha (RN-02), calcular ultimaLinhaA e gerar Delta Sync (updates $batch + inserts em bloco + órfãos)\n * @entrada  Resposta HTTP de 'Ler Intervalo A:R da Planilha - Graph API' + registros SQL de 'Validar Integridade Origem (RN-01)'\n * @saida    Plano completo de reconciliação { engineStatus, updateBatches, insertRangeAddress, insertPayload, insertsPreview, orphansList, ... }\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst rotas = $('Validar Parâmetros e Montar Rotas').first().json;\nconst origem = $('Validar Integridade Origem (RN-01)').first().json;\nconst sessionId = $('Sessão Aberta?').first().json.sessionId;\nconst readResp = $input.first().json;\n\nconst driveId = origem.driveId;\nconst itemId = origem.itemId;\nconst abaOData = rotas.abaOData;\n\nconst statusCode = Number(readResp.statusCode || 0);\nconst values = readResp.body?.values;\n\nif (statusCode !== 200 || !Array.isArray(values)) {\n  const errMsg = readResp.body?.error?.message || JSON.stringify(readResp.body || {}).slice(0, 300);\n  return [\n    {\n      json: {\n        engineStatus: 'ERROR_READ',\n        erroEtapa: 'LEITURA_EXCEL',\n        erroCausa: `Falha HTTP ${statusCode} ao ler intervalo A:R da aba '${params.ABA_PLANILHA}': ${errMsg}`,\n        erroAcao: 'Verificar nome da aba, permissões no SharePoint e integridade do arquivo.',\n        erroResumo: `[LEITURA_EXCEL] HTTP ${statusCode}: ${errMsg}`,\n        driveId,\n        itemId,\n        sessionId,\n        abaOData\n      }\n    }\n  ];\n}\n\n// Colunas numéricas (base 0): D(3), F(5), H(7), J(9), L(11), N(13), P(15)\nconst NUMERIC_COLS = new Set([3, 5, 7, 9, 11, 13, 15]);\n// Formato de célula para escrita: A(0), C(2) e R(17) travadas como Texto '@' para preservar zeros à esquerda e formato de data; demais null (mantém formatação existente)\nconst NUMBER_FORMAT_ROW = ['@', null, '@', null, null, null, null, null, null, null, null, null, null, null, null, null, null, '@'];\n\nconst normalizeCompare = (val, colIdx) => {\n  if (val === null || val === undefined) return '';\n  const s = String(val).trim();\n  if (s === '') return '';\n  if (NUMERIC_COLS.has(colIdx)) {\n    const num = Number(s);\n    if (Number.isFinite(num)) return String(num);\n  }\n  return s;\n};\n\nlet ultimaLinhaA = 1; // Linha 1 = cabeçalho\nconst excelMap = new Map();\nconst duplicadosExcel = [];\n\n// Varre da linha 2 (index 1) em diante\nfor (let i = 1; i < values.length; i++) {\n  const row = Array.isArray(values[i]) ? values[i] : [];\n  const rowNumber = i + 1;\n  const codiPsv = row[0] === null || row[0] === undefined ? '' : String(row[0]).trim();\n  if (!codiPsv) continue;\n\n  ultimaLinhaA = rowNumber;\n\n  if (excelMap.has(codiPsv)) {\n    const prev = excelMap.get(codiPsv);\n    duplicadosExcel.push({ codiPsv, linhas: [prev.rowNumber, rowNumber] });\n    continue;\n  }\n\n  const normalizedRow = [];\n  for (let c = 0; c < 18; c++) {\n    normalizedRow.push(normalizeCompare(row[c], c));\n  }\n  excelMap.set(codiPsv, { rowNumber, normalizedRow });\n}\n\n// RN-02: Aborta escrita caso exista ITEM_CODE duplicado na planilha\nif (duplicadosExcel.length > 0) {\n  const amostraDup = duplicadosExcel\n    .slice(0, 20)\n    .map((d) => `${d.codiPsv} (linhas ${d.linhas.join(' e ')})`)\n    .join('; ');\n  return [\n    {\n      json: {\n        engineStatus: 'ERROR_RN02',\n        erroEtapa: 'RN-02',\n        erroCausa: `Chave ITEM_CODE duplicada detectada na coluna A da planilha (${duplicadosExcel.length} duplicidade(s)): ${amostraDup}.`,\n        erroAcao: 'Remover ou corrigir as linhas duplicadas manualmente na aba Sync Data (preservando colunas S+) e reexecutar o fluxo.',\n        erroResumo: `[RN-02] Duplicidade na planilha: ${amostraDup}`,\n        driveId,\n        itemId,\n        sessionId,\n        abaOData\n      }\n    }\n  ];\n}\n\nconst oracleRecords = origem.oracleRecords || [];\nconst oracleSet = new Set();\nconst updates = [];\nconst inserts = [];\nconst insertsPreview = [];\nlet totalSemAlteracao = 0;\n\nfor (const rec of oracleRecords) {\n  const codiPsv = rec.codiPsv;\n  oracleSet.add(codiPsv);\n  const targetValues = rec.values;\n\n  if (!excelMap.has(codiPsv)) {\n    // RN-03: Inclusão em bloco\n    inserts.push(targetValues);\n    if (insertsPreview.length < 30) {\n      insertsPreview.push({\n        ITEM_CODE: targetValues[0],\n        ITEM_NAME: targetValues[1],\n        TAX_CODE: targetValues[2],\n        CATEGORY_NAME: targetValues[4],\n        CREATED_AT: targetValues[17]\n      });\n    }\n  } else {\n    const existing = excelMap.get(codiPsv);\n    let diffFound = false;\n    for (let c = 0; c < 18; c++) {\n      const targetNorm = normalizeCompare(targetValues[c], c);\n      if (targetNorm !== existing.normalizedRow[c]) {\n        diffFound = true;\n        break;\n      }\n    }\n    if (diffFound) {\n      // RN-04: Atualização delta apenas em A{row}:R{row}\n      updates.push({ rowNumber: existing.rowNumber, values: targetValues });\n    } else {\n      // RN-05: Sem alteração\n      totalSemAlteracao++;\n    }\n  }\n}\n\n// RN-06: Registros órfãos (presentes no Excel e ausentes no SQL) — não excluir\nconst orphans = [];\nfor (const [codiPsv, info] of excelMap.entries()) {\n  if (!oracleSet.has(codiPsv)) {\n    orphans.push({ codiPsv, rowNumber: info.rowNumber });\n  }\n}\n\n// Empacota updates de N em N (padrão 20): para cada bloco gera 1 $batch 100% paralelo de numberFormat '@' seguido de 1 $batch 100% paralelo de values (evita erro Graph de DAG misto)\nconst batchSize = Number(rotas.batchSizeUpdates || 20);\nconst updateBatches = [];\nfor (let i = 0; i < updates.length; i += batchSize) {\n  const chunk = updates.slice(i, i + batchSize);\n  const formatRequests = [];\n  const valueRequests = [];\n  chunk.forEach((u, idx) => {\n    const rangeUrl = `/drives/${driveId}/items/${itemId}/workbook/worksheets('${abaOData}')/range(address='A${u.rowNumber}:R${u.rowNumber}')`;\n    formatRequests.push({\n      id: `${idx + 1}f`,\n      method: 'PATCH',\n      url: rangeUrl,\n      headers: {\n        'Content-Type': 'application/json',\n        'Workbook-Session-Id': sessionId\n      },\n      body: {\n        numberFormat: [NUMBER_FORMAT_ROW]\n      }\n    });\n    valueRequests.push({\n      id: `${idx + 1}v`,\n      method: 'PATCH',\n      url: rangeUrl,\n      headers: {\n        'Content-Type': 'application/json',\n        'Workbook-Session-Id': sessionId\n      },\n      body: {\n        values: [u.values]\n      }\n    });\n  });\n  updateBatches.push({\n    batchNumber: updateBatches.length + 1,\n    kind: 'format',\n    requests: formatRequests\n  });\n  updateBatches.push({\n    batchNumber: updateBatches.length + 1,\n    kind: 'values',\n    requests: valueRequests\n  });\n}\n\nlet insertRangeAddress = '';\nlet insertBatchRequests = [];\nif (inserts.length > 0) {\n  const startRow = ultimaLinhaA + 1;\n  const endRow = ultimaLinhaA + inserts.length;\n  insertRangeAddress = `A${startRow}:R${endRow}`;\n  const insertRangeUrl = `/drives/${driveId}/items/${itemId}/workbook/worksheets('${abaOData}')/range(address='${insertRangeAddress}')`;\n  insertBatchRequests = [\n    {\n      id: 'ins_fmt',\n      method: 'PATCH',\n      url: insertRangeUrl,\n      headers: {\n        'Content-Type': 'application/json',\n        'Workbook-Session-Id': sessionId\n      },\n      body: {\n        numberFormat: inserts.map(() => NUMBER_FORMAT_ROW)\n      }\n    },\n    {\n      id: 'ins_val',\n      dependsOn: ['ins_fmt'],\n      method: 'PATCH',\n      url: insertRangeUrl,\n      headers: {\n        'Content-Type': 'application/json',\n        'Workbook-Session-Id': sessionId\n      },\n      body: {\n        values: inserts\n      }\n    }\n  ];\n}\n\nconst totalExcelAntes = excelMap.size;\nconst totalBaseFinal = totalExcelAntes + inserts.length;\n\nreturn [\n  {\n    json: {\n      engineStatus: 'OK',\n      driveId,\n      itemId,\n      sessionId,\n      abaOData,\n      webUrl: origem.webUrl,\n      ultimaLinhaA,\n      totalSQL: oracleRecords.length,\n      totalExcelAntes,\n      totalBaseFinal,\n      totalUpdates: updates.length,\n      totalInserts: inserts.length,\n      totalSemAlteracao,\n      totalOrfaos: orphans.length,\n      hasUpdates: updates.length > 0,\n      hasInserts: inserts.length > 0,\n      temMovimento: updates.length > 0 || inserts.length > 0,\n      updateBatches,\n      insertRangeAddress,\n      insertBatchRequests,\n      insertBatchBody: insertBatchRequests.length > 0 ? JSON.stringify({ requests: insertBatchRequests }) : '',\n      insertsPreview,\n      orphansList: orphans.slice(0, 50)\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4392,
+        640
+      ],
+      "id": "9fb66eb2-e465-5326-929a-4ddef003a60e",
+      "name": "Motor de Validação e Diff Engine",
+      "notesInFlow": true,
+      "notes": "🧮 Compara SQL vs Excel (A:R)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5f39fb84-37ee-5d33-b1a4-cd6919ef9cfa",
+              "leftValue": "={{ $json.engineStatus }}",
+              "rightValue": "OK",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4632,
+        640
+      ],
+      "id": "e8549c10-9c27-4fb7-81fc-d216e38c5d1d",
+      "name": "Planilha e Leitura Íntegras?",
+      "notesInFlow": true,
+      "notes": "🚦 Sem duplicados em A (RN-02)?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b3e14a68-b0de-5a16-a7c4-4a355ee0639b",
+              "leftValue": "={{ $('Motor de Validação e Diff Engine').first().json.hasUpdates }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4872,
+        640
+      ],
+      "id": "9baa9aef-82c1-4884-bf6b-617de2c6e1c7",
+      "name": "Há Atualizações Pendentes?",
+      "notesInFlow": true,
+      "notes": "🚦 Algum produto existente mudou?"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/$batch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.batchBody }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5112,
+        840
+      ],
+      "id": "9f54c031-2b8e-5dee-9783-5d42b3739fe5",
+      "name": "Executar Lote Updates - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 10000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "☁️ Atualiza A:R em lotes de 20"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "56c9b49a-541f-58f0-a479-395ba665bbf1",
+              "leftValue": "={{ $json.batchOk }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5592,
+        840
+      ],
+      "id": "e4d3b9f1-f83d-4c4c-a050-77ef612baf28",
+      "name": "Lote Aplicado com Sucesso?",
+      "notesInFlow": true,
+      "notes": "🚦 Updates aplicados sem erro?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4175d18d-755e-5910-9396-20fff67c1184",
+              "leftValue": "={{ $('Motor de Validação e Diff Engine').first().json.hasInserts }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5592,
+        640
+      ],
+      "id": "80eae072-18aa-4a0a-a622-276f36bc4620",
+      "name": "Há Inclusões Pendentes?",
+      "notesInFlow": true,
+      "notes": "🚦 Existem produtos novos?"
+    },
+    {
+      "parameters": {
+        "url": "https://graph.microsoft.com/v1.0/$batch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 60000
+        },
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Motor de Validação e Diff Engine').first().json.insertBatchBody }}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        5832,
+        640
+      ],
+      "id": "078c0154-7f00-5d66-922d-bb91904e318d",
+      "name": "Inserir Novos Produtos em Bloco - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 10000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "☁️ Insere novos itens em A:R"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Avaliar resposta do $batch de inserção em bloco (ins_fmt -> ins_val)\n */\nconst resp = $input.first().json;\nconst statusCode = Number(resp.statusCode || 0);\nconst body = resp.body || {};\n\nlet insertOk = false;\nlet erroEtapa = 'INSERTS_BLOCK';\nlet erroCausa = '';\nlet erroAcao = 'Verificar se o arquivo está fechado no SharePoint e reexecutar o fluxo.';\n\nif (statusCode === 200 && Array.isArray(body.responses)) {\n  const failed = body.responses.filter((r) => Number(r.status) < 200 || Number(r.status) >= 300);\n  if (failed.length === 0) {\n    insertOk = true;\n  } else {\n    erroCausa = `Erro HTTP ${failed[0]?.status} ao inserir bloco de inclusões: ${JSON.stringify(failed[0]?.body || {}).slice(0, 250)}`;\n  }\n} else {\n  const apiMsg = body?.error?.message || JSON.stringify(body).slice(0, 300);\n  erroCausa = `Falha HTTP ${statusCode || 'REDE'} ao inserir bloco de novos produtos: ${apiMsg}`;\n}\n\nreturn [\n  {\n    json: {\n      insertOk,\n      erroEtapa,\n      erroCausa,\n      erroAcao,\n      erroResumo: erroCausa ? `[${erroEtapa}] ${erroCausa}` : ''\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6072,
+        640
+      ],
+      "id": "bf8aad13-ca0d-5b0e-a6ee-f2bd0e1f1ff3",
+      "name": "Avaliar Escrita de Inclusões",
+      "notesInFlow": true,
+      "notes": "🛡️ Valida inserção dos novos itens"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c7885907-c9d9-5d91-8031-e1ba5c1a317a",
+              "leftValue": "={{ $json.insertOk }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6072,
+        840
+      ],
+      "id": "37b7fce4-5a4a-4066-9f2d-0f1673d421a7",
+      "name": "Inclusões Aplicadas com Sucesso?",
+      "notesInFlow": true,
+      "notes": "🚦 Novos produtos gravados?"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Preservar contexto da falha antes de fechar a sessão no Graph API\n */\nreturn [$input.first()];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4632,
+        1060
+      ],
+      "id": "be013ed6-00ca-5ac8-a6ec-3de32bfd7af1",
+      "name": "Registrar Contexto da Falha",
+      "notesInFlow": true,
+      "notes": "🛡️ Captura causa da falha pré-close"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://graph.microsoft.com/v1.0/drives/' + $('Motor de Validação e Diff Engine').first().json.driveId + '/items/' + $('Motor de Validação e Diff Engine').first().json.itemId + '/workbook/closeSession' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "workbook-session-id",
+              "value": "={{ $('Sessão Aberta?').first().json.sessionId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4872,
+        1060
+      ],
+      "id": "ae329f37-3c50-5af6-ad29-f71ad7bc483e",
+      "name": "Fechar Sessão Pós-Falha - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "☁️ Libera lock mesmo em falha"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ $('Registrar Contexto da Falha').first().json.erroResumo }}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        5112,
+        1060
+      ],
+      "id": "9f30de1e-96a9-5b75-b439-fd6206035262",
+      "name": "Erro: Falha na Sincronização Planilha",
+      "notesInFlow": true,
+      "notes": "🚨 Aborto pós-sessão -> Error WF"
+    },
+    {
+      "parameters": {
+        "content": "## 06 · Fechamento, Notificação & Auditoria\nFecha a sessão Graph API sempre, renderiza o e-mail corporativo Example Organization e roteia entre Resumo de Movimentação e Sem Alterações.",
+        "height": 560,
+        "width": 1020,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6280,
+        460
+      ],
+      "id": "28a0911a-c8ed-5724-9eb6-89b17672df62",
+      "name": "Sticky Note Fase 06"
+    },
+    {
+      "parameters": {
+        "url": "={{ 'https://graph.microsoft.com/v1.0/drives/' + $('Motor de Validação e Diff Engine').first().json.driveId + '/items/' + $('Motor de Validação e Diff Engine').first().json.itemId + '/workbook/closeSession' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "method": "POST",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "workbook-session-id",
+              "value": "={{ $('Sessão Aberta?').first().json.sessionId }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{}"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6344,
+        640
+      ],
+      "id": "218c07e9-3928-59f3-81cb-59c51e6ea34b",
+      "name": "Fechar Sessão - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "☁️ closeSession libera o Excel"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Montar e-mail HTML corporativo (Example Organization) para Sucesso com Movimentação ou Sem Alterações\n * @entrada  Resultados consolidados de 'Motor de Validação e Diff Engine' + 'Definir Parâmetros'\n * @saida    { temMovimento, assuntoEmail, htmlEmail, resumoExecutivo }\n */\n\nconst escapeHtml = (str) => String(str ?? '')\n  .replace(/&/g, '&amp;')\n  .replace(/</g, '&lt;')\n  .replace(/>/g, '&gt;')\n  .replace(/\"/g, '&quot;')\n  .replace(/'/g, '&#39;');\n\nconst renderExample OrganizationEmail = ({\n  tituloPagina,\n  tituloPrincipal,\n  subtitulo,\n  textoPrincipalHtml,\n  arquivoNome,\n  arquivoSubtitulo,\n  detalhesTitulo,\n  col1Label1, col1Val1,\n  col1Label2, col1Val2,\n  col2Label1, col2Val1,\n  col2Label2, col2Val2,\n  destinoLabel,\n  destinoValor,\n  blocosExtrasHtml,\n  statusTexto,\n  ctaUrl,\n  ctaTexto,\n  executionId\n}) => `<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" lang=\"pt-BR\">\n<head>\n    <meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"light\" />\n    <meta name=\"supported-color-schemes\" content=\"light\" />\n    <title>${escapeHtml(tituloPagina)}</title>\n\n    <style type=\"text/css\">\n        #outlook a { padding:0; }\n        body { width:100% !important; margin:0 !important; padding:0 !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }\n        .ExternalClass { width:100%; }\n        .ExternalClass, .ExternalClass p, .ExternalClass span, .ExternalClass font, .ExternalClass td, .ExternalClass div { line-height:100%; }\n        table { border-collapse:collapse; mso-table-lspace:0pt; mso-table-rspace:0pt; }\n        table td { border-collapse:collapse; }\n        img { display:block; border:0; outline:none; text-decoration:none; -ms-interpolation-mode:bicubic; }\n        p, h1, h2 { margin:0; padding:0; }\n\n        .footer-link, .footer-link:link, .footer-link:visited {\n            color:#829188 !important;\n            -webkit-text-fill-color:#829188 !important;\n            text-decoration-color:#829188 !important;\n        }\n\n        @media only screen and (max-width:620px) {\n            .outer-pad { padding:0 !important; }\n            .email-container { width:100% !important; max-width:560px !important; border-radius:0 !important; }\n            .header-cell { padding:26px 15px !important; }\n            .main-logo { width:170px !important; max-width:60% !important; height:auto !important; }\n            .hero-image { width:100% !important; height:auto !important; }\n            .content-pad { padding-left:22px !important; padding-right:22px !important; }\n            .details-table, .file-table { width:90% !important; }\n            .footer-cell { border-radius:0 !important; }\n        }\n\n        @media only screen and (max-width:460px) {\n            .main-title { font-size:23px !important; line-height:29px !important; }\n            .subtitle { font-size:15px !important; line-height:21px !important; }\n            .details-content, .file-content { padding:16px 14px !important; }\n            .detail-label { font-size:13px !important; line-height:18px !important; }\n            .footer-link { font-size:10px !important; }\n            .footer-separator { padding-left:4px !important; padding-right:4px !important; }\n            .button-cell { display:block !important; width:100% !important; padding:6px 0 !important; }\n        }\n    </style>\n</head>\n\n<body bgcolor=\"#f8f8f9\" style=\"margin:0; padding:0; background-color:#f8f8f9 !important; font-family:Arial, 'Helvetica Neue', Helvetica, sans-serif; color-scheme:light;\">\n\n<table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" bgcolor=\"#f8f8f9\">\n    <tr>\n        <td class=\"outer-pad\" align=\"center\" bgcolor=\"#f8f8f9\" style=\"padding:24px 0 20px 0;\">\n\n            <!--[if mso]>\n            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"560\" align=\"center\">\n                <tr><td width=\"560\">\n            <![endif]-->\n\n            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"560\" bgcolor=\"#ffffff\"\n                   class=\"email-container\"\n                   style=\"width:560px; background-color:#ffffff !important; border-radius:14px; overflow:hidden;\">\n\n                <!-- CABEÇALHO -->\n                <tr>\n                    <td class=\"header-cell\" align=\"center\" bgcolor=\"#074702\"\n                        style=\"padding:26px 15px; background-color:#074702; border-radius:14px 14px 0 0;\">\n                        <img class=\"main-logo\"\n                             src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/icones/EXAMPLE ORGANIZATION.png\"\n                             alt=\"Example Organization\" width=\"170\"\n                             style=\"width:170px; max-width:100%; height:auto;\" />\n                    </td>\n                </tr>\n\n                <!-- IMAGEM PRINCIPAL -->\n                <tr>\n                    <td align=\"center\" style=\"padding:0; line-height:0;\">\n                        <!--[if mso]>\n                        <v:rect xmlns:v=\"urn:schemas-microsoft-com:vml\" fill=\"true\" stroke=\"false\" style=\"width:560px;height:220px;\">\n                            <v:fill type=\"frame\" src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/principais/CHAMADO.png\" color=\"#ffffff\" />\n                            <v:textbox inset=\"0,0,0,0\"><div style=\"font-size:1px;line-height:1px;\">&#160;</div></v:textbox>\n                        </v:rect>\n                        <![endif]-->\n                        <!--[if !mso]><!-->\n                        <img class=\"hero-image\"\n                             src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/principais/CHAMADO.png\"\n                             alt=\"Chamado\" width=\"560\"\n                             style=\"display:block; width:560px; max-width:100%; height:auto;\" />\n                        <!--<![endif]-->\n                    </td>\n                </tr>\n\n                <!-- TÍTULO -->\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:28px 25px 0 25px;\">\n                        <h1 class=\"main-title\" style=\"margin:0; color:#000000; font-family:Arial, 'Helvetica Neue', Helvetica, sans-serif; font-size:25px; line-height:32px; font-weight:700; letter-spacing:-0.4px; text-align:center;\">\n                            ${escapeHtml(tituloPrincipal)}\n                        </h1>\n\n                        <p class=\"subtitle\" style=\"margin:13px 0 0 0; color:#079522; font-size:15px; line-height:22px; font-weight:700; text-align:center; text-transform:uppercase;\">\n                            ${subtitulo}\n                        </p>\n                    </td>\n                </tr>\n\n                <!-- DIVISOR -->\n                <tr>\n                    <td align=\"center\" bgcolor=\"#ffffff\" style=\"padding:17px 0 15px 0; line-height:0;\">\n                        <img src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/icones/DIVISOR%20DOURADO%20COM%20LOSANGO.png\"\n                             alt=\"\" width=\"104\" height=\"13\"\n                             style=\"display:block; width:104px; height:13px; margin:0 auto; border:0;\" />\n                    </td>\n                </tr>\n\n                <!-- TEXTO -->\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 25px 24px 25px;\">\n                        <p style=\"margin:0; color:#2e2e2e; font-size:12px; line-height:19px; font-weight:400; text-align:center;\">\n                            ${textoPrincipalHtml}\n                        </p>\n                    </td>\n                </tr>\n\n                <!-- ARQUIVO -->\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 24px 20px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"410\"\n                               bgcolor=\"#fbfbfb\" class=\"file-table\"\n                               style=\"width:410px; background-color:#fbfbfb; border-top:3px solid #e2e2e2; border-right:3px solid #e2e2e2; border-bottom:3px solid #e2e2e2; border-left:5px solid #18b533; border-radius:7px; border-collapse:separate;\">\n                            <tr>\n                                <td class=\"file-content\" style=\"padding:14px 16px;\">\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                                        <tr>\n                                            <td width=\"40\" valign=\"middle\" style=\"width:40px; padding-right:12px;\">\n                                                <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"34\" height=\"34\" bgcolor=\"#e9f2e8\"\n                                                       style=\"width:34px; height:34px; background-color:#e9f2e8; border-radius:17px; border-collapse:separate;\">\n                                                    <tr>\n                                                        <td align=\"center\" valign=\"middle\" style=\"color:#075407; font-size:9px; line-height:12px; font-weight:700;\">\n                                                            XLSX\n                                                        </td>\n                                                    </tr>\n                                                </table>\n                                            </td>\n                                            <td valign=\"middle\">\n                                                <p style=\"margin:0; color:#111111; font-size:13px; line-height:18px; font-weight:700;\">\n                                                    ${escapeHtml(arquivoNome)}\n                                                </p>\n                                                <p style=\"margin:2px 0 0 0; color:#079522; font-size:10px; line-height:14px; font-weight:700; text-transform:uppercase;\">\n                                                    ${escapeHtml(arquivoSubtitulo)}\n                                                </p>\n                                            </td>\n                                        </tr>\n                                    </table>\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n\n                <!-- DETALHES -->\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 24px 20px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"410\"\n                               bgcolor=\"#fbfbfb\" class=\"details-table\"\n                               style=\"width:410px; background-color:#fbfbfb; border-top:3px solid #e2e2e2; border-right:3px solid #e2e2e2; border-bottom:3px solid #e2e2e2; border-left:5px solid #18b533; border-radius:7px; border-collapse:separate;\">\n                            <tr>\n                                <td class=\"details-content\" style=\"padding:17px 18px;\">\n\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                                        <tr>\n                                            <td style=\"padding:0 0 11px 0;\">\n                                                <h2 style=\"margin:0; color:#075407; font-size:16px; line-height:21px; font-weight:700; text-transform:uppercase;\">\n                                                    ${escapeHtml(detalhesTitulo)}\n                                                </h2>\n                                            </td>\n                                        </tr>\n                                        <tr>\n                                            <td style=\"height:1px; background-color:#e1e3df; font-size:0; line-height:0;\">&#160;</td>\n                                        </tr>\n                                    </table>\n\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"margin-top:14px;\">\n                                        <tr>\n                                            <td width=\"50%\" valign=\"top\" style=\"width:50%; padding:0 12px 0 0;\">\n                                                <p class=\"detail-label\" style=\"margin:0; color:#111111; font-size:13px; line-height:18px; font-weight:700;\">\n                                                    ${escapeHtml(col1Label1)}\n                                                </p>\n                                                <p style=\"margin:2px 0 15px 0; color:#2e2e2e; font-size:12px; line-height:17px;\">\n                                                    ${escapeHtml(col1Val1)}\n                                                </p>\n\n                                                <p class=\"detail-label\" style=\"margin:0; color:#111111; font-size:13px; line-height:18px; font-weight:700;\">\n                                                    ${escapeHtml(col1Label2)}\n                                                </p>\n                                                <p style=\"margin:2px 0 0 0; color:#2e2e2e; font-size:12px; line-height:17px;\">\n                                                    ${escapeHtml(col1Val2)}\n                                                </p>\n                                            </td>\n\n                                            <td width=\"50%\" valign=\"top\" style=\"width:50%;\">\n                                                <p class=\"detail-label\" style=\"margin:0; color:#111111; font-size:13px; line-height:18px; font-weight:700;\">\n                                                    ${escapeHtml(col2Label1)}\n                                                </p>\n                                                <p style=\"margin:2px 0 15px 0; color:#2e2e2e; font-size:12px; line-height:17px;\">\n                                                    ${escapeHtml(col2Val1)}\n                                                </p>\n\n                                                <p class=\"detail-label\" style=\"margin:0; color:#111111; font-size:13px; line-height:18px; font-weight:700;\">\n                                                    ${escapeHtml(col2Label2)}\n                                                </p>\n                                                <p style=\"margin:2px 0 0 0; color:#2e2e2e; font-size:12px; line-height:17px;\">\n                                                    ${escapeHtml(col2Val2)}\n                                                </p>\n                                            </td>\n                                        </tr>\n                                    </table>\n\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"margin-top:16px;\">\n                                        <tr>\n                                            <td style=\"height:1px; background-color:#e1e3df; font-size:0; line-height:0;\">&#160;</td>\n                                        </tr>\n                                    </table>\n\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"margin-top:14px;\">\n                                        <tr>\n                                            <td>\n                                                <p style=\"margin:0; color:#075407; font-size:13px; line-height:18px; font-weight:700; text-transform:uppercase;\">\n                                                    ${escapeHtml(destinoLabel)}\n                                                </p>\n                                                <p style=\"margin:3px 0 0 0; color:#2e2e2e; font-size:12px; line-height:17px;\">\n                                                    ${escapeHtml(destinoValor)}\n                                                </p>\n                                                <p style=\"margin:6px 0 0 0; color:#78877f; font-size:10px; line-height:14px;\">\n                                                    Execução ID: ${escapeHtml(executionId || 'manual')}\n                                                </p>\n                                            </td>\n                                        </tr>\n                                    </table>\n\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n\n                ${blocosExtrasHtml || ''}\n\n                <!-- STATUS -->\n                <tr>\n                    <td align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 25px 20px;\">\n                        <p style=\"margin:0 0 8px 0; color:#222222; font-size:17px; line-height:23px; text-align:center;\">\n                            Status Atual:\n                        </p>\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"168\"\n                               style=\"width:168px; background-color:#8edc8b; border:1px solid #5dbb5a; border-radius:20px; border-collapse:separate;\">\n                            <tr>\n                                <td align=\"center\" style=\"padding:6px 10px; color:#075407; font-size:15px; line-height:20px; font-weight:700;\">\n                                    ${escapeHtml(statusTexto)}\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n\n                <!-- BOTÃO -->\n                <tr>\n                    <td align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 44px 20px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" bgcolor=\"#2f2f2f\"\n                               style=\"background-color:#2f2f2f; border-radius:5px; border-collapse:separate;\">\n                            <tr>\n                                <td align=\"center\" style=\"padding:15px 22px;\">\n                                    <a href=\"${escapeHtml(ctaUrl)}\" target=\"_blank\" rel=\"noopener noreferrer\"\n                                       style=\"display:inline-block; color:#ffffff !important; -webkit-text-fill-color:#ffffff !important; font-size:16px; line-height:24px; font-weight:700; text-decoration:none;\">\n                                        <font color=\"#ffffff\">${escapeHtml(ctaTexto)}</font>\n                                    </a>\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n\n                <!-- ASSINATURA -->\n                <tr>\n                    <td align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 25px 36px 25px;\">\n                        <p style=\"margin:0 0 7px 0; color:#2e2e2e; font-size:13px; line-height:18px;\">\n                            Atenciosamente,\n                        </p>\n                        <p style=\"margin:0; color:#079522; font-size:13px; line-height:18px; font-weight:700;\">\n                            Equipe de Tecnologia e Inovação\n                        </p>\n                        <p style=\"margin:2px 0 0 0; color:#111111; font-size:13px; line-height:18px; font-weight:700;\">\n                            Grupo Example Organization\n                        </p>\n                    </td>\n                </tr>\n\n                <!-- RODAPÉ -->\n                <tr>\n                    <td class=\"footer-cell\" align=\"center\" bgcolor=\"#074702\"\n                        style=\"padding:25px 28px 23px 28px; background-color:#074702; border-top:4px solid #a98c12; border-radius:0 0 13px 13px;\">\n\n                        <p style=\"margin:0 0 16px 0; color:#78877f; font-size:11px; line-height:15px; font-weight:700;\">\n                            © 2026 Example Organization Comércio e Representações.\n                        </p>\n\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"margin:0 auto;\">\n                            <tr>\n                                <td width=\"25\" height=\"39\" align=\"center\" valign=\"top\" style=\"width:25px; padding:0 4px 0 0; line-height:0; font-size:0;\">\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"21\" height=\"39\">\n                                        <tr><td height=\"4\" style=\"height:4px; font-size:1px; line-height:4px;\">&#160;</td></tr>\n                                        <tr>\n                                            <td width=\"21\" height=\"35\" align=\"center\" valign=\"top\">\n                                                <a href=\"https://www.facebook.com/Example Organization\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"display:block; width:21px; height:35px; line-height:0; text-decoration:none;\">\n                                                    <img src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/icones/FACEBOOK.png\" alt=\"Facebook\" width=\"21\" height=\"35\" style=\"display:block; width:21px; height:35px; border:0; opacity:0.82;\" />\n                                                </a>\n                                            </td>\n                                        </tr>\n                                    </table>\n                                </td>\n\n                                <td width=\"25\" height=\"39\" align=\"center\" valign=\"top\" style=\"width:25px; padding:0 4px 0 0; line-height:0; font-size:0;\">\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"21\" height=\"39\">\n                                        <tr>\n                                            <td width=\"21\" height=\"35\" align=\"center\" valign=\"top\">\n                                                <a href=\"https://www.linkedin.com/company/grupo-Example Organization\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"display:block; width:21px; height:35px; line-height:0; text-decoration:none;\">\n                                                    <img src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/icones/LINKEDIN.png\" alt=\"LinkedIn\" width=\"21\" height=\"35\" style=\"display:block; width:21px; height:35px; border:0; opacity:0.82;\" />\n                                                </a>\n                                            </td>\n                                        </tr>\n                                        <tr><td height=\"4\" style=\"height:4px; font-size:1px; line-height:4px;\">&#160;</td></tr>\n                                    </table>\n                                </td>\n\n                                <td width=\"24\" height=\"39\" align=\"center\" valign=\"top\" style=\"width:24px; padding:0 4px 0 0; line-height:0; font-size:0;\">\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"21\" height=\"39\">\n                                        <tr><td height=\"2\" style=\"height:2px; font-size:1px; line-height:2px;\">&#160;</td></tr>\n                                        <tr>\n                                            <td width=\"21\" height=\"35\" align=\"center\" valign=\"top\">\n                                                <a href=\"https://www.instagram.com/Example Organization\" target=\"_blank\" rel=\"noopener noreferrer\" style=\"display:block; width:21px; height:35px; line-height:0; text-decoration:none;\">\n                                                    <img src=\"https://bdnvrvneqxnchaygsgwf.supabase.co/storage/v1/object/public/notificacoesoutlook-images/icones/INSTAGRAM.png\" alt=\"Instagram\" width=\"21\" height=\"35\" style=\"display:block; width:21px; height:35px; border:0; opacity:0.82;\" />\n                                                </a>\n                                            </td>\n                                        </tr>\n                                        <tr><td height=\"2\" style=\"height:2px; font-size:1px; line-height:2px;\">&#160;</td></tr>\n                                    </table>\n                                </td>\n\n                                <td valign=\"middle\">\n                                    <a class=\"footer-link\" href=\"https://Example Organization.com.br/\" target=\"_blank\" style=\"color:#829188 !important; -webkit-text-fill-color:#829188 !important; text-decoration:underline; text-decoration-color:#829188 !important; font-size:10px; line-height:18px; font-weight:700; white-space:nowrap;\">\n                                        <font color=\"#829188\">Sobre Nós</font>\n                                    </a>\n                                </td>\n                                <td class=\"footer-separator\" style=\"padding:0 9px; color:#829188; font-size:10px;\">|</td>\n                                <td valign=\"middle\">\n                                    <a class=\"footer-link\" href=\"{{ $env.CLOUD_FILE_URL }} ORGANIZATIONCOMERCIOEREPRESENTAOESLTDA/SitePages/RetailManagementHome.aspx\" target=\"_blank\" style=\"color:#829188 !important; -webkit-text-fill-color:#829188 !important; text-decoration:underline; text-decoration-color:#829188 !important; font-size:10px; line-height:18px; font-weight:700; white-space:nowrap;\">\n                                        <font color=\"#829188\">Intranet</font>\n                                    </a>\n                                </td>\n                                <td class=\"footer-separator\" style=\"padding:0 9px; color:#829188; font-size:10px;\">|</td>\n                                <td valign=\"middle\">\n                                    <span class=\"footer-link\" style=\"color:#829188 !important; -webkit-text-fill-color:#829188 !important; text-decoration:underline; text-decoration-color:#829188 !important; font-size:10px; line-height:18px; font-weight:700; white-space:nowrap;\">\n                                        <font color=\"#829188\">Política de Privacidade</font>\n                                    </span>\n                                </td>\n                            </tr>\n                        </table>\n\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                            <tr><td height=\"14\" style=\"height:14px; font-size:1px; line-height:14px;\">&#160;</td></tr>\n                        </table>\n\n                        <p style=\"margin:0; color:#74837a; font-size:9px; line-height:13px; text-align:center;\">\n                            Este e-mail foi enviado de uma conta que apenas envia notificações e não pode receber respostas.<br />\n                            Por favor, não responda.\n                        </p>\n                    </td>\n                </tr>\n\n            </table>\n\n            <!--[if mso]>\n                </td></tr>\n            </table>\n            <![endif]-->\n        </td>\n    </tr>\n</table>\n\n</body>\n</html>`;\n\nconst params = $('Definir Parâmetros').first().json;\nconst rotas = $('Validar Parâmetros e Montar Rotas').first().json;\nconst diff = $('Motor de Validação e Diff Engine').first().json;\n\nconst dataRef = rotas.dataReferencia;\nconst temMovimento = Boolean(diff.temMovimento);\nconst totalInserts = Number(diff.totalInserts || 0);\nconst totalUpdates = Number(diff.totalUpdates || 0);\nconst totalOrfaos = Number(diff.totalOrfaos || 0);\nconst totalBaseFinal = Number(diff.totalBaseFinal || 0);\nconst totalSemAlteracao = Number(diff.totalSemAlteracao || 0);\nconst fileUrl = diff.webUrl || params.SHAREPOINT_FILE_URL;\n\nconst assuntoEmail = temMovimento\n  ? 'ERP SOURCE · NOVO PRODUTO | TECNOLOGIA & INOVAÇÃO'\n  : 'ERP SOURCE · PRODUTOS SEM ALTERAÇÃO | TECNOLOGIA & INOVAÇÃO';\n\nlet blocosExtrasHtml = '';\n\nif (temMovimento && Array.isArray(diff.insertsPreview) && diff.insertsPreview.length > 0) {\n  const rowsHtml = diff.insertsPreview\n    .map((item) => `\n      <tr>\n        <td style=\"padding:7px 8px; border-bottom:1px solid #e1e3df; color:#111111; font-size:11px; line-height:15px; font-weight:700; white-space:nowrap;\">${escapeHtml(item.ITEM_CODE)}</td>\n        <td style=\"padding:7px 8px; border-bottom:1px solid #e1e3df; color:#2e2e2e; font-size:11px; line-height:15px;\">${escapeHtml(item.ITEM_NAME)}</td>\n        <td style=\"padding:7px 8px; border-bottom:1px solid #e1e3df; color:#2e2e2e; font-size:11px; line-height:15px; white-space:nowrap;\">${escapeHtml(item.TAX_CODE)}</td>\n        <td style=\"padding:7px 8px; border-bottom:1px solid #e1e3df; color:#2e2e2e; font-size:11px; line-height:15px;\">${escapeHtml(item.CATEGORY_NAME)}</td>\n        <td style=\"padding:7px 8px; border-bottom:1px solid #e1e3df; color:#2e2e2e; font-size:11px; line-height:15px; white-space:nowrap;\">${escapeHtml(item.CREATED_AT)}</td>\n      </tr>`)\n    .join('');\n\n  const notaLimite = totalInserts > diff.insertsPreview.length\n    ? `<p style=\"margin:10px 0 0 0; color:#78877f; font-size:11px; line-height:15px;\">Exibindo os primeiros ${diff.insertsPreview.length} de ${totalInserts} novos produtos. Consulte a planilha para a listagem completa.</p>`\n    : '';\n\n  blocosExtrasHtml += `\n    <tr>\n      <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 24px 20px;\">\n        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"490\"\n               bgcolor=\"#fbfbfb\" class=\"details-table\"\n               style=\"width:490px; background-color:#fbfbfb; border-top:3px solid #e2e2e2; border-right:3px solid #e2e2e2; border-bottom:3px solid #e2e2e2; border-left:5px solid #18b533; border-radius:7px; border-collapse:separate;\">\n          <tr>\n            <td class=\"details-content\" style=\"padding:17px 18px;\">\n              <h2 style=\"margin:0 0 10px 0; color:#075407; font-size:15px; line-height:20px; font-weight:700; text-transform:uppercase;\">\n                PRODUTOS NOVOS DO DIA (${totalInserts})\n              </h2>\n              <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                <tr>\n                  <th align=\"left\" style=\"padding:6px 8px; border-bottom:2px solid #18b533; color:#075407; font-size:10px; text-transform:uppercase;\">Código</th>\n                  <th align=\"left\" style=\"padding:6px 8px; border-bottom:2px solid #18b533; color:#075407; font-size:10px; text-transform:uppercase;\">Descrição</th>\n                  <th align=\"left\" style=\"padding:6px 8px; border-bottom:2px solid #18b533; color:#075407; font-size:10px; text-transform:uppercase;\">NCM</th>\n                  <th align=\"left\" style=\"padding:6px 8px; border-bottom:2px solid #18b533; color:#075407; font-size:10px; text-transform:uppercase;\">Grupo</th>\n                  <th align=\"left\" style=\"padding:6px 8px; border-bottom:2px solid #18b533; color:#075407; font-size:10px; text-transform:uppercase;\">Cadastro</th>\n                </tr>\n                ${rowsHtml}\n              </table>\n              ${notaLimite}\n            </td>\n          </tr>\n        </table>\n      </td>\n    </tr>`;\n}\n\nif (totalOrfaos > 0 && Array.isArray(diff.orphansList)) {\n  const codigosOrfaos = diff.orphansList.map((o) => `${o.codiPsv} (L${o.rowNumber})`).join(', ');\n  const sufixoOrfaos = totalOrfaos > diff.orphansList.length ? ` ... (+${totalOrfaos - diff.orphansList.length})` : '';\n\n  blocosExtrasHtml += `\n    <tr>\n      <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 24px 20px;\">\n        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"410\"\n               bgcolor=\"#fbfbfb\" class=\"details-table\"\n               style=\"width:410px; background-color:#fbfbfb; border-top:3px solid #e2e2e2; border-right:3px solid #e2e2e2; border-bottom:3px solid #e2e2e2; border-left:5px solid #18b533; border-radius:7px; border-collapse:separate;\">\n          <tr>\n            <td class=\"details-content\" style=\"padding:15px 18px;\">\n              <h2 style=\"margin:0 0 8px 0; color:#075407; font-size:14px; line-height:19px; font-weight:700; text-transform:uppercase;\">\n                ITENS AUSENTES NO ERP — ÓRFÃOS (${totalOrfaos})\n              </h2>\n              <p style=\"margin:0; color:#2e2e2e; font-size:11px; line-height:16px;\">\n                Mantidos integralmente na planilha (preservando histórico e colunas S+):<br />\n                <strong>${escapeHtml(codigosOrfaos + sufixoOrfaos)}</strong>\n              </p>\n            </td>\n          </tr>\n        </table>\n      </td>\n    </tr>`;\n}\n\nconst textoPrincipalHtml = temMovimento\n  ? `Olá! A sincronização diária dos produtos ativos do <strong>SQL ERP ERP Source (Empresa ${escapeHtml(params.COMPANY_ID)})</strong> para o SharePoint em <strong>${escapeHtml(rotas.dataProcessamento)}</strong> foi concluída com sucesso.<br /><br />Foram incluídos <strong>${totalInserts} novo(s) produto(s)</strong> e atualizados <strong>${totalUpdates} registro(s)</strong> no intervalo protegido <span style=\"color:#079522; font-weight:700;\">A:R</span>, mantendo as colunas S+ intactas.`\n  : `Olá! A verificação diária entre o <strong>SQL ERP ERP Source (Empresa ${escapeHtml(params.COMPANY_ID)})</strong> e a planilha no SharePoint foi concluída em <strong>${escapeHtml(rotas.dataProcessamento)}</strong>.<br /><br />Todos os <strong>${diff.totalSQL} produtos ativos</strong> encontram-se 100% sincronizados — nenhuma inclusão ou atualização foi necessária hoje.`;\n\nconst htmlEmail = renderExample OrganizationEmail({\n  tituloPagina: assuntoEmail,\n  tituloPrincipal: temMovimento ? 'Sincronização de Produtos Concluída' : 'Base de Produtos Sincronizada',\n  subtitulo: temMovimento ? 'ERP ERP SOURCE &nbsp;|&nbsp; NOVO PRODUTO' : 'ERP ERP SOURCE &nbsp;|&nbsp; SEM ALTERAÇÕES',\n  textoPrincipalHtml,\n  arquivoNome: params.NOME_ARQUIVO,\n  arquivoSubtitulo: `ABA: ${params.ABA_PLANILHA} · INTERVALO A:R`,\n  detalhesTitulo: 'DETALHES DO PROCESSAMENTO',\n  col1Label1: 'Data da Sincronização:',\n  col1Val1: rotas.dataProcessamento,\n  col1Label2: 'Total na Base (Planilha):',\n  col1Val2: `${totalBaseFinal} produto(s) (${diff.totalSQL} no ERP)`,\n  col2Label1: 'Movimentação (A:R):',\n  col2Val1: `${totalInserts} novos | ${totalUpdates} atualizados`,\n  col2Label2: 'Sem Alteração / Órfãos:',\n  col2Val2: `${totalSemAlteracao} sem alteração | ${totalOrfaos} órfão(s)`,\n  destinoLabel: 'DESTINO NO SHAREPOINT:',\n  destinoValor: `${params.SHAREPOINT_DESTINO_EXIBICAO} (${params.ABA_PLANILHA})`,\n  blocosExtrasHtml,\n  statusTexto: temMovimento ? 'Concluído' : 'Sem Alterações',\n  ctaUrl: fileUrl,\n  ctaTexto: 'Abrir Planilha no SharePoint',\n  executionId: $execution.id\n});\n\nreturn [\n  {\n    json: {\n      temMovimento,\n      assuntoEmail,\n      htmlEmail\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6584,
+        640
+      ],
+      "id": "ad245b0c-2cb2-5f36-a087-52af2923ec6c",
+      "name": "Montar E-mail Corporativo (Example Organization)",
+      "notesInFlow": true,
+      "notes": "📄 Gera HTML Example Organization (Móvel/MSO)"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "dfcc6ddf-2574-5d98-a968-e79e09716662",
+              "leftValue": "={{ $json.temMovimento }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        6824,
+        640
+      ],
+      "id": "6de0a0f6-c67b-4795-8b37-f8ce7700afbe",
+      "name": "Tem Movimentação na Planilha?",
+      "notesInFlow": true,
+      "notes": "🚦 Houve inclusão ou update?"
+    },
+    {
+      "parameters": {
+        "subject": "={{ $json.assuntoEmail }}",
+        "bodyContent": "={{ $json.htmlEmail }}",
+        "toRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_TO }}",
+        "additionalFields": {
+          "bccRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_BCC }}",
+          "from": "={{ $('Definir Parâmetros').first().json.EMAIL_FROM }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        7064,
+        640
+      ],
+      "id": "8d13fb19-a2fa-5fff-8123-4555478d4ea2",
+      "name": "Enviar Resumo de Sincronização - Outlook",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Outlook_Mail_Send"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "📧 Resumo diário (TO + BCC)"
+    },
+    {
+      "parameters": {
+        "subject": "={{ $json.assuntoEmail }}",
+        "bodyContent": "={{ $json.htmlEmail }}",
+        "toRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_TO }}",
+        "additionalFields": {
+          "bccRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_BCC }}",
+          "from": "={{ $('Definir Parâmetros').first().json.EMAIL_FROM }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        7064,
+        840
+      ],
+      "id": "91935031-320d-55a1-8dd0-a50024d0e674",
+      "name": "Enviar Aviso Sem Alterações - Outlook",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "{{CREDENTIAL_ID}}",
+          "name": "Outlook_Mail_Send"
+        }
+      },
+      "notesInFlow": true,
+      "notes": "📧 Sem alterações (TO + BCC)"
+    },
+    {
+      "parameters": {
+        "content": "## ⏺️ Call de Sucesso\nChamado no final dos fluxos em produção para chamar fluxo [OBSERVABILIDADE] CAPTURA AUTOMÁTICA DE EXECUÇÕES.",
+        "height": 320,
+        "width": 288,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        7332,
+        460
+      ],
+      "typeVersion": 1,
+      "id": "78187b4f-3f9d-49bc-bc3b-fb82b9217cff",
+      "name": "Sticky Note Call de Sucesso"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW_ID_TELEMETRY}}",
+          "mode": "id"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PARENT_WORKFLOW_ID": "={{ $workflow.id }}",
+            "PARENT_WORKFLOW_NAME": "={{ $workflow.name }}",
+            "PARENT_EXECUTION_ID": "={{ $execution.id }}",
+            "PARENT_MODE": "={{ $execution.mode }}",
+            "PARENT_ITEM_COUNT": "={{ $input.all().length }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        7396,
+        604
+      ],
+      "id": "3e24341a-69a1-4645-b97d-8b205fd396dd",
+      "name": "Call '[OBSERVABILIDADE] CAPTURA AUTOMÁTICA DE EXECUÇÕES'"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Emitir 1 item n8n por lote $batch para envio sequencial automático pelo HTTP Request\n */\nconst diff = $('Motor de Validação e Diff Engine').first().json;\nconst batches = diff.updateBatches || [];\n\nreturn batches.map((b, idx) => ({\n  json: {\n    batchIdx: idx,\n    totalBatches: batches.length,\n    kind: b.kind || 'batch',\n    batchBody: JSON.stringify({ requests: b.requests || [] })\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4872,
+        840
+      ],
+      "id": "0be9869a-9d8a-55f3-aed5-2df434e9c41e",
+      "name": "Separar Lotes Updates ($batch)",
+      "notesInFlow": true,
+      "notes": "🧮 Quebra updates em lotes de 20"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Validar as respostas de todos os lotes $batch executados e consolidar em 1 único item\n */\nconst responses = $input.all().map((item) => item.json);\nlet erroCausa = '';\n\nfor (let i = 0; i < responses.length; i++) {\n  const resp = responses[i];\n  const topStatus = Number(resp.statusCode || 0);\n  const body = resp.body || {};\n\n  if (topStatus !== 200 || !Array.isArray(body.responses)) {\n    erroCausa = `Falha HTTP ${topStatus || 'REDE'} ao executar $batch ${i + 1}/${responses.length}: ${JSON.stringify(body).slice(0, 260)}`;\n    break;\n  }\n  const failed = body.responses.filter((r) => Number(r.status) < 200 || Number(r.status) >= 300);\n  if (failed.length > 0) {\n    erroCausa = `Sub-requisição(ões) do lote ${i + 1}/${responses.length} retornaram HTTP ${failed[0]?.status}: ${JSON.stringify(failed[0]?.body || {}).slice(0, 240)}`;\n    break;\n  }\n}\n\nreturn [\n  {\n    json: {\n      batchOk: !erroCausa,\n      totalBatchesExecutados: responses.length,\n      erroEtapa: 'UPDATES_BATCH',\n      erroCausa,\n      erroAcao: erroCausa ? 'Verificar permissões e se o arquivo está fechado no SharePoint, e reexecutar o fluxo.' : '',\n      erroResumo: erroCausa ? `[UPDATES_BATCH] ${erroCausa}` : ''\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5352,
+        840
+      ],
+      "id": "969f629e-827a-5ef9-a213-679dbd7bf931",
+      "name": "Validar Todos Lotes Updates",
+      "notesInFlow": true,
+      "notes": "🛡️ Confirma 2xx em todos os lotes"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Agendamento Diário (07h00 Seg-Sex)": {
+      "main": [
+        [
+          {
+            "node": "Definir Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "Validar Parâmetros e Montar Rotas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Parâmetros e Montar Rotas": {
+      "main": [
+        [
+          {
+            "node": "Obter Site SharePoint - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter Site SharePoint - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Site SharePoint Acessível?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Site SharePoint Acessível?": {
+      "main": [
+        [
+          {
+            "node": "Verificar Arquivo SharePoint - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro: Site SharePoint Inacessível",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar Arquivo SharePoint - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Arquivo SharePoint Acessível?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Arquivo SharePoint Acessível?": {
+      "main": [
+        [
+          {
+            "node": "SQL Database",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro: Arquivo SharePoint Inacessível",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "SQL Database": {
+      "main": [
+        [
+          {
+            "node": "Validar Integridade Origem (RN-01)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Integridade Origem (RN-01)": {
+      "main": [
+        [
+          {
+            "node": "Origem SQL Íntegra?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Origem SQL Íntegra?": {
+      "main": [
+        [
+          {
+            "node": "Abrir Sessão Persistente - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro: Falha de Integridade na Origem (RN-01)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Abrir Sessão Persistente - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Avaliar Abertura de Sessão",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avaliar Abertura de Sessão": {
+      "main": [
+        [
+          {
+            "node": "Sessão Aberta?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sessão Aberta?": {
+      "main": [
+        [
+          {
+            "node": "Obter Última Linha Usada - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro: Falha ao Abrir Sessão SharePoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obter Última Linha Usada - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Ler Intervalo A:R da Planilha - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Intervalo A:R da Planilha - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Motor de Validação e Diff Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Motor de Validação e Diff Engine": {
+      "main": [
+        [
+          {
+            "node": "Planilha e Leitura Íntegras?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planilha e Leitura Íntegras?": {
+      "main": [
+        [
+          {
+            "node": "Há Atualizações Pendentes?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Contexto da Falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Há Atualizações Pendentes?": {
+      "main": [
+        [
+          {
+            "node": "Separar Lotes Updates ($batch)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Há Inclusões Pendentes?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Executar Lote Updates - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Validar Todos Lotes Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lote Aplicado com Sucesso?": {
+      "main": [
+        [
+          {
+            "node": "Há Inclusões Pendentes?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Contexto da Falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Há Inclusões Pendentes?": {
+      "main": [
+        [
+          {
+            "node": "Inserir Novos Produtos em Bloco - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fechar Sessão - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inserir Novos Produtos em Bloco - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Avaliar Escrita de Inclusões",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Avaliar Escrita de Inclusões": {
+      "main": [
+        [
+          {
+            "node": "Inclusões Aplicadas com Sucesso?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inclusões Aplicadas com Sucesso?": {
+      "main": [
+        [
+          {
+            "node": "Fechar Sessão - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Registrar Contexto da Falha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Registrar Contexto da Falha": {
+      "main": [
+        [
+          {
+            "node": "Fechar Sessão Pós-Falha - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fechar Sessão Pós-Falha - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Erro: Falha na Sincronização Planilha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fechar Sessão - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Montar E-mail Corporativo (Example Organization)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar E-mail Corporativo (Example Organization)": {
+      "main": [
+        [
+          {
+            "node": "Tem Movimentação na Planilha?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Movimentação na Planilha?": {
+      "main": [
+        [
+          {
+            "node": "Enviar Resumo de Sincronização - Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar Aviso Sem Alterações - Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Resumo de Sincronização - Outlook": {
+      "main": [
+        [
+          {
+            "node": "Call '[OBSERVABILIDADE] CAPTURA AUTOMÁTICA DE EXECUÇÕES'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Aviso Sem Alterações - Outlook": {
+      "main": [
+        [
+          {
+            "node": "Call '[OBSERVABILIDADE] CAPTURA AUTOMÁTICA DE EXECUÇÕES'",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar Lotes Updates ($batch)": {
+      "main": [
+        [
+          {
+            "node": "Executar Lote Updates - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Todos Lotes Updates": {
+      "main": [
+        [
+          {
+            "node": "Lote Aplicado com Sucesso?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "{{WORKFLOW_ID_ERROR_HANDLER}}",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timezone": "America/Sao_Paulo",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveExecutionProgress": true
+  },
+  "versionId": "PUBLIC_VERSION_ID",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "nodeGroups": [],
+  "tags": [],
+  "staticData": null
+}
