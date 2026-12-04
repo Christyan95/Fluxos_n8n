@@ -1,0 +1,1559 @@
+{
+  "name": "Conciliação NFs",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📋 Doc: Visão Geral — Conciliação NFs (SharePoint + Graph API)\n**Objetivo:** Leitura incremental de planilha de controle no SharePoint (`SP_CONTROL_SITE_PATH`) via **Microsoft Graph Workbook API**, filtrando apenas documentos pendentes (Coluna I em branco ou `NÃO ENCONTRADA`), busca agrupada por unidade (`SP_DOCS_SITE_PATH/{UNIDADE}`) sob máscara estrita `^NF__{Coluna_C}_.*\\.pdf$`, consolidação em **`.ZIP` único**, atualização transacional das **Colunas I (`Status`) e J (`Rastreio`)** na planilha e notificação HTML via Outlook.\n\n- **Topologia:** Incremental Stateful ETL (Delta Processing + Write-Back via Graph Workbook Range API)\n- **Controle de Estado na Planilha:** Coluna C = `NF` | Coluna E = `N Loja` | Coluna I = `STATUS CANHOTO` (`ENCONTRADA` / `NÃO ENCONTRADA`) | Coluna J = `RASTREIO / LOTE`\n- **Idempotência de Processamento:** Registros já marcados como `ENCONTRADA` são ignorados; itens `NÃO ENCONTRADA` são reprocessados automaticamente nos ciclos seguintes\n- **Observabilidade:** Sucesso ➔ `{{WORKFLOW_ID_EXECUTION_TELEMETRY}}` | Erro Global ➔ `{{WORKFLOW_ID_ERROR_HANDLER}}` | Cópia Oculta (BCC) ➔ `$env.MAIL_BCC`",
+        "height": 440,
+        "width": 1320,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20496,
+        6304
+      ],
+      "id": "77729cfa-ec02-4bad-b5af-8e031082689a",
+      "name": "Doc: Visão Geral"
+    },
+    {
+      "parameters": {
+        "content": "## 01 · Gatilho & Ingestão de Evento\nDisparo agendado nos dias úteis às 08h00 (fuso `America/Sao_Paulo`) para execução incremental da rotina de conciliação.",
+        "height": 692,
+        "width": 224,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20496,
+        6800
+      ],
+      "id": "470a2069-d795-4b35-9f72-39fa8899f214",
+      "name": "Sticky Note Fase 01"
+    },
+    {
+      "parameters": {
+        "content": "## 02 · Parâmetros & Pre-flight Multi-Site (Controle e Documentos)\nCentraliza configurações via variáveis de ambiente (`$env.*`), resolve os Drives dos sites de Controle e Documentos via Graph API e valida a disponibilidade da planilha e da pasta raiz das filiais.",
+        "height": 696,
+        "width": 1572,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        20752,
+        6800
+      ],
+      "id": "819dd782-b1d7-45fb-92c5-abe181906e87",
+      "name": "Sticky Note Fase 02"
+    },
+    {
+      "parameters": {
+        "content": "## 03 · Leitura Workbook API & Filtro Incremental (Colunas C, E, I e J)\nLê a aba ativa via Graph Workbook (`usedRange`), ignora registros já `ENCONTRADA` na Coluna I, filtra apenas pendências (em branco ou `NÃO ENCONTRADA`), aplica o mapa De-Para (`BRANCH_MAP_JSON`) e agrupa por filial.",
+        "height": 696,
+        "width": 900,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        22352,
+        6800
+      ],
+      "id": "985f0b8d-2795-456e-a51a-6effafad833c",
+      "name": "Sticky Note Fase 03"
+    },
+    {
+      "parameters": {
+        "content": "## 04 · Busca Otimizada por Filial, Conciliação (`NF__{C}_*.pdf`) & Download\nConsulta 1 vez cada subpasta de filial apenas para unidades com documentos pendentes, aplica regex estrito de PDF (ignorando temporários `~$`) e baixa os arquivos binários em lotes controlados (`batchSize=10`).",
+        "height": 696,
+        "width": 1340,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        23280,
+        6800
+      ],
+      "id": "fde8210e-1e12-4b47-9125-a10066b5d07c",
+      "name": "Sticky Note Fase 04"
+    },
+    {
+      "parameters": {
+        "content": "## 05 · Compactação `.ZIP`, Write-Back nas Colunas I/J, Higiene & Notificação\nConsolida os binários efetivamente baixados em **1 único `.ZIP`**, salva com `conflictBehavior=rename`, grava status real nas **Colunas I e J** do Excel (`PATCH range`), executa higiene anual progressiva e envia notificação HTML via Outlook.",
+        "height": 696,
+        "width": 2480,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        24656,
+        6800
+      ],
+      "id": "9d63fa40-8b2f-4d50-aaad-f13aeecc922a",
+      "name": "Sticky Note Fase 05"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        20560,
+        7024
+      ],
+      "id": "088f9cd8-0ea7-47b1-ae33-67aaff5f9bd6",
+      "name": "Agendamento Diário (08h00)",
+      "notesInFlow": true,
+      "notes": "⏰ Disparo seg-sex às 08h00 (SP)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1000000-0000-4000-8000-000000000001",
+              "name": "DATA_MANUAL",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000002",
+              "name": "DATA_REFERENCIA",
+              "value": "={{ $json.DATA_MANUAL ? $json.DATA_MANUAL : $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000003",
+              "name": "DATA_PROCESSAMENTO",
+              "value": "={{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000004",
+              "name": "ANO_REFERENCIA",
+              "value": "={{ $now.setZone('America/Sao_Paulo').toFormat('yyyy') }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000005",
+              "name": "SHAREPOINT_HOSTNAME",
+              "value": "={{ $env.SP_HOSTNAME }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000006",
+              "name": "SITE_CONTROLE_PATH",
+              "value": "={{ $env.SP_CONTROL_SITE_PATH }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000007",
+              "name": "BIBLIOTECA_CONTROLE_NOME",
+              "value": "={{ $env.SP_CONTROL_LIBRARY_NAME }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000008",
+              "name": "PASTA_PLANILHA_CONTROLE",
+              "value": "={{ $env.SP_CONTROL_FOLDER_NAME }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000009",
+              "name": "GUID_PLANILHA_EXCEL",
+              "value": "={{ $env.SP_CONTROL_FILE_GUID || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000010",
+              "name": "SITE_DOCUMENTOS_PATH",
+              "value": "={{ $env.SP_DOCS_SITE_PATH }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000011",
+              "name": "GUID_PASTA_LOJAS",
+              "value": "={{ $env.SP_DOCS_ROOT_FOLDER_GUID || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000012",
+              "name": "URL_PASTA_PLANILHA_WEB",
+              "value": "={{ $env.SP_CONTROL_FOLDER_WEB_URL }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000013",
+              "name": "SUBPASTA_SAIDA_LOTES",
+              "value": "={{ $env.SP_OUTPUT_SUBFOLDER || 'Lotes_Enviados' }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000014",
+              "name": "NOME_ARQUIVO",
+              "value": "={{ ($env.BATCH_FILE_PREFIX || 'lote_nfs_') + ($json.DATA_MANUAL ? $json.DATA_MANUAL.replace(/\\//g, '') : $now.setZone('America/Sao_Paulo').toFormat('yyyyMMdd')) + '.zip' }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000015",
+              "name": "EMAIL_FROM",
+              "value": "={{ $env.MAIL_FROM }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000016",
+              "name": "EMAIL_TO",
+              "value": "={{ $env.MAIL_TO }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000017",
+              "name": "EMAIL_BCC",
+              "value": "={{ $env.MAIL_BCC || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000018",
+              "name": "ASSUNTO_SUCESSO",
+              "value": "={{ ($env.MAIL_SUBJECT_PREFIX || 'CONCILIAÇÃO FISCAL') + ' | LOTE DE DOCUMENTOS - ' + ($json.DATA_MANUAL ? $json.DATA_MANUAL : $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy')) }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000019",
+              "name": "ASSUNTO_SEM_MOVIMENTO",
+              "value": "={{ ($env.MAIL_SUBJECT_PREFIX || 'CONCILIAÇÃO FISCAL') + ' | SEM NOVOS DOCUMENTOS LOCALIZADOS - ' + ($json.DATA_MANUAL ? $json.DATA_MANUAL : $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy')) }}",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000020",
+              "name": "COLUNA_STATUS_LETRA",
+              "value": "I",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000021",
+              "name": "COLUNA_RASTREIO_LETRA",
+              "value": "J",
+              "type": "string"
+            },
+            {
+              "id": "c1000000-0000-4000-8000-000000000022",
+              "name": "DICIONARIO_LOJAS_JSON",
+              "value": "={{ $env.BRANCH_MAP_JSON || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        20816,
+        7024
+      ],
+      "id": "a4bb27c3-47ce-4c24-a2db-66dfac87fb1c",
+      "name": "Definir Parâmetros",
+      "notesInFlow": true,
+      "notes": "⚙️ Fonte única de verdade (SSOT)"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/sites/{{ $json.SHAREPOINT_HOSTNAME }}:{{ $json.SITE_CONTROLE_PATH }}:/drives?$select=id,name,webUrl",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        21040,
+        7024
+      ],
+      "id": "128ed1ea-4278-4a5a-938e-79c0a421c8b0",
+      "name": "Listar Bibliotecas do Site Controle - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🛡️ Obtém Drive da biblioteca de controle"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ ($json.value || []).find(d => d.name === $('Definir Parâmetros').first().json.BIBLIOTECA_CONTROLE_NOME || decodeURIComponent(d.webUrl || '').includes($('Definir Parâmetros').first().json.BIBLIOTECA_CONTROLE_NOME))?.id }}/root:/{{ encodeURIComponent($('Definir Parâmetros').first().json.PASTA_PLANILHA_CONTROLE) }}:/children?$select=id,name,eTag,cTag,lastModifiedDateTime,webUrl,size,file,folder,parentReference",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        21264,
+        7024
+      ],
+      "id": "ed3f4bd1-3240-4d0a-91bc-68cd8615ead8",
+      "name": "Listar Pasta da Planilha de Controle - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🔎 Localiza planilha Excel de controle"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/sites/{{ $('Definir Parâmetros').first().json.SHAREPOINT_HOSTNAME }}:{{ $('Definir Parâmetros').first().json.SITE_DOCUMENTOS_PATH }}:/drives?$select=id,name,webUrl",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        21488,
+        7024
+      ],
+      "id": "ebd65d15-9766-4ea9-9a68-4986b8d16921",
+      "name": "Listar Bibliotecas do Site Documentos - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🛡️ Obtém Drive do site de documentos"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ (($json.value || []).find(d => d.name === 'Documentos' || d.name === 'Documentos Compartilhados' || decodeURIComponent(d.webUrl || '').includes('Documentos Compartilhados')) || ($json.value || [])[0])?.id }}/root/children?$top=200&$select=id,name,eTag,cTag,webUrl,folder,parentReference",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        21712,
+        7024
+      ],
+      "id": "ab70a730-c8fe-4327-9062-0f9ed78fa2a3",
+      "name": "Listar Raiz do Site Documentos - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🔎 Localiza pasta raiz das filiais"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1000000-0000-4000-8000-000000000001",
+              "leftValue": "={{ Array.isArray($('Listar Pasta da Planilha de Controle - Graph API').first().json.value) && Array.isArray($json.value) && !$json.error }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        21936,
+        7024
+      ],
+      "id": "a14b3338-c563-4bda-8573-897bab5203a4",
+      "name": "Planilha e Pasta de Lojas Acessíveis?",
+      "notesInFlow": true,
+      "notes": "🚦 Valida conectividade Pre-flight"
+    },
+    {
+      "parameters": {
+        "errorMessage": "=[FALHA PRE-FLIGHT] Origem/Destino indisponível ou contrato inválido em {{ $workflow.name }}. Detalhe: verifique permissão da credencial Graph API nos sites {{ $('Definir Parâmetros').first().json.SITE_CONTROLE_PATH }} e {{ $('Definir Parâmetros').first().json.SITE_DOCUMENTOS_PATH }}."
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        22160,
+        7216
+      ],
+      "id": "71def592-3366-4555-8aee-c7719ec7b2a5",
+      "name": "Erro: Diretórios SharePoint Inacessíveis",
+      "notesInFlow": true,
+      "notes": "🚨 Dispara Error Workflow global"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Localizar a planilha Excel (site de controle) e a pasta raiz das filiais (site de documentos) pelos seus GUIDs ou fallback controlado\n * @entrada  Itens de 'Listar Pasta da Planilha de Controle - Graph API' e 'Listar Raiz do Site Documentos - Graph API' + 'Definir Parâmetros'\n * @saida    Contrato padronizado: { dataModificacaoFormatada, dataReferencia, planilhaItemId, controleDriveId, pastaControleId, documentosDriveId, pastaLojasRootId }\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst dataManual = (params.DATA_MANUAL || '').trim();\n\nconst refDate = dataManual\n  ? DateTime.fromFormat(dataManual, 'dd/MM/yyyy', { zone: 'America/Sao_Paulo' })\n  : DateTime.now().setZone('America/Sao_Paulo');\n\nif (!refDate.isValid) {\n  throw new Error(\n    `[ERRO DE PARÂMETRO] DATA_MANUAL inválida (\"${dataManual}\"). Utilize o formato estrito dd/MM/yyyy.`\n  );\n}\n\nconst respControle = $('Listar Pasta da Planilha de Controle - Graph API').first().json || {};\nconst itensControle = Array.isArray(respControle.value) ? respControle.value : [];\n\nconst guidPlanilha = String(params.GUID_PLANILHA_EXCEL || '').trim().toLowerCase();\n\nlet metaPlanilha = guidPlanilha\n  ? itensControle.find((item) => {\n      const tags = `${item.eTag || ''} ${item.cTag || ''} ${item.webUrl || ''} ${item.id || ''}`.toLowerCase();\n      return tags.includes(guidPlanilha);\n    })\n  : null;\n\nif (!metaPlanilha) {\n  const planilhasXlsx = itensControle\n    .filter((item) => item && !item.folder && item.name && item.name.toLowerCase().endsWith('.xlsx'))\n    .sort((a, b) => new Date(b.lastModifiedDateTime || 0).getTime() - new Date(a.lastModifiedDateTime || 0).getTime());\n  metaPlanilha = planilhasXlsx[0];\n}\n\nif (!metaPlanilha || !metaPlanilha.id || !metaPlanilha.parentReference?.driveId) {\n  throw new Error(\n    `[ERRO DE CONTRATO] Nenhum arquivo Excel (.xlsx) encontrado na pasta \"${params.PASTA_PLANILHA_CONTROLE}\" no site \"${params.SITE_CONTROLE_PATH}\".`\n  );\n}\n\nconst respDocumentos = $input.first().json || {};\nconst itensDocumentos = Array.isArray(respDocumentos.value) ? respDocumentos.value : [];\nconst guidPastaLojas = String(params.GUID_PASTA_LOJAS || '').trim().toLowerCase();\n\nconst metaPastaLojas = guidPastaLojas\n  ? itensDocumentos.find((item) => {\n      const tags = `${item.eTag || ''} ${item.cTag || ''} ${item.webUrl || ''} ${item.id || ''}`.toLowerCase();\n      return tags.includes(guidPastaLojas);\n    })\n  : null;\n\nconst usarRaizDocumentos = !metaPastaLojas && itensDocumentos.length > 0;\nconst documentosDriveId = metaPastaLojas\n  ? metaPastaLojas.parentReference?.driveId\n  : itensDocumentos[0]?.parentReference?.driveId;\nconst pastaLojasRootId = metaPastaLojas\n  ? metaPastaLojas.id\n  : itensDocumentos[0]?.parentReference?.id;\nconst pastaLojasNome = metaPastaLojas ? metaPastaLojas.name : 'Documentos Compartilhados';\n\nif (!documentosDriveId || !pastaLojasRootId) {\n  throw new Error(\n    `[ERRO DE CONTRATO] Não foi possível identificar o Drive ID ou a pasta raiz das filiais no site \"${params.SITE_DOCUMENTOS_PATH}\".`\n  );\n}\n\nconst modDate = DateTime.fromISO(String(metaPlanilha.lastModifiedDateTime).trim(), {\n  zone: 'America/Sao_Paulo',\n});\n\nconst dataModificacaoFormatada = modDate.isValid\n  ? modDate.toFormat('dd/MM/yyyy HH:mm:ss')\n  : String(metaPlanilha.lastModifiedDateTime || '');\nconst dataReferenciaFormatada = refDate.toFormat('dd/MM/yyyy');\n\nreturn [\n  {\n    json: {\n      planilhaAtualizadaHoje: true,\n      dataModificacaoFormatada,\n      dataReferencia: dataReferenciaFormatada,\n      planilhaItemId: metaPlanilha.id,\n      planilhaNome: metaPlanilha.name,\n      planilhaWebUrl: metaPlanilha.webUrl || params.URL_PASTA_PLANILHA_WEB,\n      controleDriveId: metaPlanilha.parentReference.driveId,\n      pastaControleId: metaPlanilha.parentReference.id,\n      documentosDriveId,\n      pastaLojasRootId,\n      pastaLojasNome,\n      usarRaizDocumentos,\n      motivoSemMovimento: '',\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        22160,
+        7024
+      ],
+      "id": "a4da1ee0-42f2-4836-8bae-f0e1855c8138",
+      "name": "Resolver Metadados dos Diretórios e Planilha",
+      "notesInFlow": true,
+      "notes": "🔎 Resolve IDs da planilha e pasta raiz"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $json.controleDriveId }}/items/{{ $json.planilhaItemId }}/workbook/worksheets?$select=id,name,position,visibility",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        22416,
+        7024
+      ],
+      "id": "5f6b1c70-da38-4f20-b7dd-7999d6aab85f",
+      "name": "Listar Abas da Planilha - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "📑 Obtém aba ativa do Excel (Workbook)"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.controleDriveId }}/items/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.planilhaItemId }}/workbook/worksheets/{{ encodeURIComponent((($json.value || []).find(w => w.visibility === 'Visible') || ($json.value || [])[0])?.id) }}/usedRange(valuesOnly=true)?$select=address,rowCount,columnCount,values",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        22640,
+        7024
+      ],
+      "id": "8801288d-8059-4430-b715-3e8b2ec3ce59",
+      "name": "Ler Células da Planilha (UsedRange) - Graph API",
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "📄 Lê matriz A..J (Colunas C, E, I e J)"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Ler a matriz do Excel (usedRange), isolar Coluna C (NF), Coluna E (N Loja), Coluna I (Status) e Coluna J (Rastreio),\n *           filtrar APENAS NFs pendentes (Coluna I em branco ou 'NÃO ENCONTRADA'), aplicar De-Para configurável e agrupar por Filial\n * @entrada  Resposta de 'Ler Células da Planilha (UsedRange) - Graph API' + 'Resolver Metadados dos Diretórios e Planilha'\n * @saida    { temMovimento, totalRegistros, totalJaEncontradas, worksheetId, enderecoRangeIJ, valoresColunasIJ, mapaLinhasPorChave, gruposLojas, lojasNaoMapeadas }\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst infoContexto = $('Resolver Metadados dos Diretórios e Planilha').first().json;\nconst respAbas = $('Listar Abas da Planilha - Graph API').first().json || {};\nconst abaAtiva = (respAbas.value || []).find((w) => w.visibility === 'Visible') || (respAbas.value || [])[0];\n\nif (!abaAtiva || !abaAtiva.id) {\n  throw new Error('[ERRO WORKBOOK] Não foi possível identificar a aba ativa da planilha Excel no SharePoint.');\n}\n\n// Mapa De-Para padrão (exemplo genérico anonimizado). Em produção, injete o JSON real via variável de ambiente BRANCH_MAP_JSON.\nconst DICIONARIO_LOJAS_PADRAO = {\n  '101': 'FILIAL_NORTE',\n  '102': 'FILIAL_SUL',\n  '103': 'FILIAL_LESTE',\n  '104': 'FILIAL_OESTE',\n  '105': 'FILIAL_CENTRO',\n  '106': 'UNIDADE_CSC',\n};\n\nlet DICIONARIO_LOJAS = DICIONARIO_LOJAS_PADRAO;\nif (params.DICIONARIO_LOJAS_JSON && String(params.DICIONARIO_LOJAS_JSON).trim()) {\n  try {\n    const parsedMap = JSON.parse(String(params.DICIONARIO_LOJAS_JSON).trim());\n    if (parsedMap && typeof parsedMap === 'object' && !Array.isArray(parsedMap)) {\n      DICIONARIO_LOJAS = parsedMap;\n    }\n  } catch (err) {\n    throw new Error(`[ERRO DE CONFIGURAÇÃO] Variável BRANCH_MAP_JSON não contém um objeto JSON válido: ${err.message}`);\n  }\n}\n\nconst respRange = $input.first().json || {};\nconst rows = Array.isArray(respRange.values) ? respRange.values : [];\n\nif (rows.length === 0) {\n  return [\n    {\n      json: {\n        temMovimento: false,\n        totalRegistros: 0,\n        totalJaEncontradas: 0,\n        totalLojasUnicas: 0,\n        totalLojasNaoMapeadas: 0,\n        dataReferencia: infoContexto.dataReferencia,\n        worksheetId: abaAtiva.id,\n        worksheetName: abaAtiva.name,\n        enderecoRangeIJ: '',\n        valoresColunasIJ: [],\n        mapaLinhasPorChave: {},\n        gruposLojas: [],\n        lojasNaoMapeadas: [],\n        motivoSemMovimento: 'A planilha de controle está vazia.',\n      },\n    },\n  ];\n}\n\n// Extrai coluna e linha inicial exatas do address (ex.: \"Planilha1!A1:J150\")\nconst colLetterToIndex = (letters) => {\n  let idx = 0;\n  for (let i = 0; i < letters.length; i++) {\n    idx = idx * 26 + (letters.toUpperCase().charCodeAt(i) - 64);\n  }\n  return idx - 1; // A=0, B=1, C=2, D=3, E=4, ..., I=8, J=9\n};\n\nconst addrMatch = String(respRange.address || '').match(/!([A-Z]+)(\\d+)(?::([A-Z]+)(\\d+))?$/i);\nconst startColIdx = addrMatch ? colLetterToIndex(addrMatch[1]) : 0;\nconst startRowNum = addrMatch ? Number(addrMatch[2]) : 1;\nconst endRowNum = startRowNum + rows.length - 1;\n\nconst sanitizarValor = (val) => {\n  if (val === null || val === undefined) return '';\n  return String(val).trim().replace(/\\.0+$/, '');\n};\n\nconst getAbsCol = (rowArr, absColIndex) => {\n  const relIdx = absColIndex - startColIdx;\n  if (!Array.isArray(rowArr) || relIdx < 0 || relIdx >= rowArr.length) return '';\n  return sanitizarValor(rowArr[relIdx]);\n};\n\n// Matriz N x 2 que será enviada no PATCH do range I{startRowNum}:J{endRowNum}\nconst valoresColunasIJ = [];\nconst mapaLinhasPorChave = {};\nconst gruposPorLoja = {};\nconst lojasNaoMapeadas = [];\nconst itensPendentes = [];\n\nlet totalJaEncontradas = 0;\nlet totalLinhasValidasPlanilha = 0;\n\nfor (let r = 0; r < rows.length; r++) {\n  const rowArr = rows[r];\n  const rawNf = getAbsCol(rowArr, 2);      // Coluna C (índice 2)\n  const rawLoja = getAbsCol(rowArr, 4);    // Coluna E (índice 4)\n  const colIAtual = getAbsCol(rowArr, 8);  // Coluna I (índice 8 - Status)\n  const colJAtual = getAbsCol(rowArr, 9);  // Coluna J (índice 9 - Rastreio)\n\n  // Preserva ou inicializa cabeçalho na primeira linha\n  if (r === 0 && (rawNf.toUpperCase() === 'NF' || rawLoja.toUpperCase().includes('LOJA') || !rawNf)) {\n    valoresColunasIJ.push([\n      colIAtual || 'STATUS CANHOTO',\n      colJAtual || 'RASTREIO / LOTE',\n    ]);\n    continue;\n  }\n\n  // Ignora linhas em branco ou cabeçalhos repetidos mantendo valores atuais de I e J\n  if (!rawNf || !rawLoja || rawNf.toUpperCase() === 'NF' || rawLoja.toUpperCase() === 'N LOJA') {\n    valoresColunasIJ.push([colIAtual, colJAtual]);\n    continue;\n  }\n\n  totalLinhasValidasPlanilha++;\n  const statusUpper = colIAtual.toUpperCase();\n\n  // REGRA DE NEGÓCIO: Se já foi ENCONTRADA em execução anterior, preserva I e J e NÃO busca novamente!\n  if (\n    statusUpper === 'ENCONTRADA' ||\n    statusUpper === 'ENCONTRADO' ||\n    statusUpper === 'ENVIADA' ||\n    statusUpper === 'ENVIADO'\n  ) {\n    totalJaEncontradas++;\n    valoresColunasIJ.push([colIAtual, colJAtual]);\n    continue;\n  }\n\n  // Linha elegível para busca (Coluna I em branco ou 'NÃO ENCONTRADA' / 'PENDENTE')\n  valoresColunasIJ.push([colIAtual, colJAtual]);\n\n  const nfLimpa = rawNf.replace(/\\s+/g, '');\n  if (!/^[A-Za-z0-9_-]+$/.test(nfLimpa)) {\n    valoresColunasIJ[r] = ['NÃO ENCONTRADA', `NF inválida (${rawNf})`];\n    lojasNaoMapeadas.push({\n      rowIndex: r,\n      numeroNf: rawNf,\n      codigoLoja: rawLoja,\n      nomeLoja: 'FORMATO NF INVÁLIDO',\n      mascaraEsperada: `NF__${rawNf}_*.pdf`,\n      motivo: `Valor de NF (\"${rawNf}\") na linha ${startRowNum + r} contém caracteres inválidos.`,\n    });\n    continue;\n  }\n\n  const nomeLoja = DICIONARIO_LOJAS[rawLoja];\n  if (!nomeLoja) {\n    valoresColunasIJ[r] = ['NÃO ENCONTRADA', `Loja ${rawLoja} sem De-Para`];\n    lojasNaoMapeadas.push({\n      rowIndex: r,\n      numeroNf: nfLimpa,\n      codigoLoja: rawLoja || 'VAZIO',\n      nomeLoja: 'FILIAL NÃO MAPEADA NO DE-PARA',\n      mascaraEsperada: `NF__${nfLimpa}_*.pdf`,\n      motivo: `Código de unidade \"${rawLoja || 'VAZIO'}\" na Coluna E não consta no Dicionário De-Para configurado.`,\n    });\n    continue;\n  }\n\n  const idempotencyKey = `${rawLoja}_${nfLimpa}`;\n  if (!mapaLinhasPorChave[idempotencyKey]) {\n    mapaLinhasPorChave[idempotencyKey] = [];\n  }\n  mapaLinhasPorChave[idempotencyKey].push(r);\n\n  // Se é a primeira ocorrência dessa NF+Loja pendente, adiciona ao lote de busca da filial\n  if (mapaLinhasPorChave[idempotencyKey].length === 1) {\n    const caminhoPastaLoja = `/${infoContexto.pastaLojasNome}/${nomeLoja}`;\n    itensPendentes.push({\n      idempotencyKey,\n      numeroNf: nfLimpa,\n      codigoLoja: rawLoja,\n      nomeLoja,\n      caminhoPastaLoja,\n      mascaraBusca: `NF__${nfLimpa}_*.pdf`,\n    });\n\n    if (!gruposPorLoja[nomeLoja]) {\n      gruposPorLoja[nomeLoja] = {\n        codigoLoja: rawLoja,\n        nomeLoja,\n        caminhoPastaLoja,\n        documentosDriveId: infoContexto.documentosDriveId,\n        pastaLojasRootId: infoContexto.pastaLojasRootId,\n        nfsEsperadas: [],\n      };\n    }\n    gruposPorLoja[nomeLoja].nfsEsperadas.push(nfLimpa);\n  }\n}\n\nconst gruposLojas = Object.values(gruposPorLoja);\nconst enderecoRangeIJ = `${params.COLUNA_STATUS_LETRA || 'I'}${startRowNum}:${params.COLUNA_RASTREIO_LETRA || 'J'}${endRowNum}`;\n\nlet motivoSemMovimento = '';\nif (gruposLojas.length === 0) {\n  if (totalJaEncontradas > 0 && lojasNaoMapeadas.length === 0) {\n    motivoSemMovimento = `Todas as ${totalJaEncontradas} Notas Fiscais da planilha já constam com status \"ENCONTRADA\" na Coluna I. Não há novas NFs pendentes para buscar.`;\n  } else {\n    motivoSemMovimento = 'Não foram identificadas Notas Fiscais pendentes (em branco ou NÃO ENCONTRADA) com filial válida para busca.';\n  }\n}\n\nreturn [\n  {\n    json: {\n      temMovimento: gruposLojas.length > 0,\n      totalLinhasValidasPlanilha,\n      totalJaEncontradas,\n      totalRegistros: itensPendentes.length,\n      totalLojasUnicas: gruposLojas.length,\n      totalLojasNaoMapeadas: lojasNaoMapeadas.length,\n      dataReferencia: infoContexto.dataReferencia,\n      worksheetId: abaAtiva.id,\n      worksheetName: abaAtiva.name,\n      enderecoRangeIJ,\n      valoresColunasIJ,\n      mapaLinhasPorChave,\n      gruposLojas,\n      lojasNaoMapeadas,\n      itens: itensPendentes,\n      motivoSemMovimento,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        22864,
+        7024
+      ],
+      "id": "44c49567-6768-4842-9856-5c2191ebf0ee",
+      "name": "Mapear De-Para Lojas e Agrupar por Filial",
+      "notesInFlow": true,
+      "notes": "🧮 Filtra Col I != ENCONTRADA e agrupa"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1000000-0000-4000-8000-000000000003",
+              "leftValue": "={{ $json.temMovimento }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        23088,
+        7024
+      ],
+      "id": "36069fb8-81b7-4025-8b3b-db6013026f72",
+      "name": "Tem NFs Válidas na Planilha?",
+      "notesInFlow": true,
+      "notes": "🚦 Possui NFs mapeadas para busca?"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "gruposLojas",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        23344,
+        7024
+      ],
+      "id": "00952903-8c2b-48ef-9c78-ca621fed25f9",
+      "name": "Desmembrar Grupos por Filial",
+      "notesInFlow": true,
+      "notes": "📂 1 lote de requisição por filial"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $json.documentosDriveId }}/items/{{ $json.pastaLojasRootId }}:/{{ encodeURIComponent($json.nomeLoja) }}:/children?$top=999&$select=id,name,size,webUrl,file,folder,lastModifiedDateTime",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        23568,
+        7024
+      ],
+      "id": "dc8f953e-c910-4bd1-8f08-f586566c2f69",
+      "name": "Listar Arquivos da Pasta da Filial - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🔎 Lista filial (1 req por loja)"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Cruzar as NFs pendentes por filial com os arquivos PDF retornados pela Graph API usando a máscara estrita NF__{Valor_Coluna_C}_*.pdf\n *           e preparar a base de atualização das Colunas I e J (ENCONTRADA será confirmado após download efetivo do binário em 'Consolidar PDFs em Lote Único')\n * @entrada  Listagens de diretórios do SharePoint por filial + grupos esperados de 'Desmembrar Grupos por Filial'\n * @saida    Relatório de conciliação + base valoresColunasIJ + mapaLinhasPorChave\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst dadosMapeamento = $('Mapear De-Para Lojas e Agrupar por Filial').first().json;\nconst infoContexto = $('Resolver Metadados dos Diretórios e Planilha').first().json;\nconst gruposEsperados = $('Desmembrar Grupos por Filial').all().map((i) => i.json);\nconst respostasGraph = $input.all().map((i) => i.json);\n\nconst escapeRegex = (str) => String(str).replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&');\n\nconst arquivosEncontrados = [];\nconst nfsNaoEncontradas = [...(dadosMapeamento.lojasNaoMapeadas || [])];\nconst resumoPorLoja = [];\n\n// Clona matriz valoresColunasIJ (mantém intactas as linhas que já eram ENCONTRADA anteriormente)\nconst valoresColunasIJ = (dadosMapeamento.valoresColunasIJ || []).map((par) => [...par]);\nconst mapaLinhasPorChave = dadosMapeamento.mapaLinhasPorChave || {};\n\nfor (let i = 0; i < gruposEsperados.length; i++) {\n  const grupo = gruposEsperados[i];\n  const resp = respostasGraph[i] || {};\n\n  if (resp.error) {\n    const errStr = JSON.stringify(resp.error).toLowerCase();\n    if (!errStr.includes('404') && !errStr.includes('itemnotfound')) {\n      throw new Error(\n        `[ERRO GRAPH API] Falha ao consultar a pasta da filial \"${grupo.nomeLoja}\": ${resp.error.message || errStr}`\n      );\n    }\n  }\n\n  const pastaAcessivel = Array.isArray(resp.value);\n  // Ignora pastas e arquivos temporários (~$)\n  const arquivosDaPasta = pastaAcessivel\n    ? resp.value.filter((item) => item && !item.folder && item.name && !String(item.name).trim().startsWith('~$'))\n    : [];\n\n  let encontradasNaLoja = 0;\n  let faltantesNaLoja = 0;\n\n  for (const nf of grupo.nfsEsperadas || []) {\n    const idempotencyKey = `${grupo.codigoLoja}_${nf}`;\n    const indicesLinhasExcel = mapaLinhasPorChave[idempotencyKey] || [];\n\n    // Máscara estrita para arquivos PDF (evita capturar .xml, .xlsx ou outros arquivos com mesmo prefixo)\n    const regexMascaraPdf = new RegExp(`^NF__${escapeRegex(nf)}_.*\\\\.pdf$`, 'i');\n    const matches = arquivosDaPasta.filter((arq) => regexMascaraPdf.test(String(arq.name).trim()));\n\n    if (matches.length > 0) {\n      encontradasNaLoja++;\n      // Marca provisoriamente (será confirmado em 'Consolidar PDFs em Lote Único' somente se o binário entrar no .ZIP)\n      for (const rIdx of indicesLinhasExcel) {\n        if (valoresColunasIJ[rIdx]) {\n          valoresColunasIJ[rIdx] = [\n            'ENCONTRADA',\n            `${params.DATA_REFERENCIA} | __NOME_ARQUIVO_SALVO__`,\n          ];\n        }\n      }\n      for (const arq of matches) {\n        arquivosEncontrados.push({\n          fileId: arq.id,\n          fileName: arq.name,\n          fileSize: arq.size || 0,\n          webUrl: arq.webUrl || '',\n          documentosDriveId: grupo.documentosDriveId || infoContexto.documentosDriveId,\n          numeroNf: nf,\n          codigoLoja: grupo.codigoLoja,\n          nomeLoja: grupo.nomeLoja,\n          caminhoPastaLoja: grupo.caminhoPastaLoja,\n          idempotencyKey,\n        });\n      }\n    } else {\n      faltantesNaLoja++;\n      for (const rIdx of indicesLinhasExcel) {\n        if (valoresColunasIJ[rIdx]) {\n          valoresColunasIJ[rIdx] = [\n            'NÃO ENCONTRADA',\n            `Buscado em ${params.DATA_PROCESSAMENTO}`,\n          ];\n        }\n      }\n      nfsNaoEncontradas.push({\n        numeroNf: nf,\n        codigoLoja: grupo.codigoLoja,\n        nomeLoja: grupo.nomeLoja,\n        mascaraEsperada: `NF__${nf}_*.pdf`,\n        motivo: pastaAcessivel\n          ? `Nenhum arquivo PDF compatível com a máscara NF__${nf}_*.pdf na pasta ${grupo.nomeLoja}.`\n          : `Subpasta da filial \"${grupo.nomeLoja}\" não encontrada dentro do diretório \"${infoContexto.pastaLojasNome}\" no SharePoint.`,\n      });\n    }\n  }\n\n  resumoPorLoja.push({\n    codigoLoja: grupo.codigoLoja,\n    nomeLoja: grupo.nomeLoja,\n    caminhoPastaLoja: grupo.caminhoPastaLoja,\n    totalEsperadas: (grupo.nfsEsperadas || []).length,\n    totalEncontradas: encontradasNaLoja,\n    totalFaltantes: faltantesNaLoja,\n    statusConciliacao:\n      faltantesNaLoja === 0 ? '100% CONCILIADO' : 'PENDÊNCIA DE ARQUIVO',\n  });\n}\n\nconst totalNfsPendentesBuscadas =\n  (dadosMapeamento.totalRegistros || 0) + (dadosMapeamento.totalLojasNaoMapeadas || 0);\nconst totalNfsEncontradas = resumoPorLoja.reduce((acc, cur) => acc + cur.totalEncontradas, 0);\nconst totalNfsFaltantes = nfsNaoEncontradas.length;\nconst taxaConciliacao =\n  totalNfsPendentesBuscadas > 0\n    ? ((totalNfsEncontradas / totalNfsPendentesBuscadas) * 100).toFixed(1) + '%'\n    : '0.0%';\n\nreturn [\n  {\n    json: {\n      possuiArquivosParaDownload: arquivosEncontrados.length > 0,\n      possuiDivergencias: totalNfsFaltantes > 0,\n      dataReferencia: dadosMapeamento.dataReferencia,\n      totalLinhasValidasPlanilha: dadosMapeamento.totalLinhasValidasPlanilha,\n      totalJaEncontradas: dadosMapeamento.totalJaEncontradas,\n      totalNfsPlanilha: totalNfsPendentesBuscadas,\n      totalNfsEncontradas,\n      totalArquivosPdfBaixados: arquivosEncontrados.length,\n      totalNfsFaltantes,\n      taxaConciliacao,\n      worksheetId: dadosMapeamento.worksheetId,\n      enderecoRangeIJ: dadosMapeamento.enderecoRangeIJ,\n      mapaLinhasPorChave,\n      valoresColunasIJ,\n      arquivosEncontrados,\n      nfsNaoEncontradas,\n      resumoPorLoja,\n      motivoSemMovimento:\n        arquivosEncontrados.length > 0\n          ? ''\n          : `Foram verificadas ${totalNfsPendentesBuscadas} NFs pendentes na planilha (além de ${dadosMapeamento.totalJaEncontradas} já encontradas anteriormente), porém nenhum novo arquivo PDF correspondente à máscara NF__{Número}_*.pdf foi localizado nas pastas das filiais configuradas. As linhas pendentes foram atualizadas como \"NÃO ENCONTRADA\" na Coluna I.`,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        23792,
+        7024
+      ],
+      "id": "8dc7fdb3-abff-46d9-9c08-e436d7407c97",
+      "name": "Conciliar NFs por Regex e Filtrar Encontradas",
+      "notesInFlow": true,
+      "notes": "🧮 Aplica máscara NF__{C}_*.pdf e concilia"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1000000-0000-4000-8000-000000000004",
+              "leftValue": "={{ $json.possuiArquivosParaDownload }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        24016,
+        7024
+      ],
+      "id": "4c39f476-59e7-4bb4-9bbe-aab56b8b7569",
+      "name": "Localizou Arquivos PDF nas Pastas?",
+      "notesInFlow": true,
+      "notes": "🚦 Há PDFs encontrados para baixar?"
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "arquivosEncontrados",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        24240,
+        7024
+      ],
+      "id": "37f70a9f-cbc3-451d-aa55-35098cad742a",
+      "name": "Desmembrar Arquivos Encontrados para Download",
+      "notesInFlow": true,
+      "notes": "📄 Prepara download individual de PDFs"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $json.documentosDriveId }}/items/{{ $json.fileId }}/content",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 10,
+              "batchInterval": 1000
+            }
+          },
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        24464,
+        7024
+      ],
+      "id": "77170a9f-8847-4a03-8688-d6f7773c90de",
+      "name": "Baixar PDF da NF - Graph API",
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "alwaysOutputData": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "☁️ Download binário do PDF da NF"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Consolidar todos os PDFs efetivamente baixados em 1 único item binário para o .ZIP, garantir nomes 100% únicos sem colisão\n *           e reconciliar a matriz valoresColunasIJFinal (somente marca ENCONTRADA no Excel o que realmente entrou no .ZIP!)\n * @entrada  Itens binários de 'Baixar PDF da NF - Graph API' + metadados de 'Desmembrar Arquivos Encontrados para Download' + 'Conciliar NFs'\n * @saida    1 item contendo binary consolidado + contadores reais (totalArquivosNoZip, totalNfsNoZip, totalLinhasExcelEncontradas, falhasDownload) + valoresColunasIJFinal\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst conciliacao = $('Conciliar NFs por Regex e Filtrar Encontradas').first().json;\nconst itensBaixados = $input.all();\nconst metadadosArquivos = $('Desmembrar Arquivos Encontrados para Download').all();\n\nconst binaryConsolidado = {};\nconst chaves = [];\nconst nomesUsados = new Set();\nconst chavesNfsNoZip = new Set();\nconst falhasDownload = [];\n\nconst sanitizarNomeArquivoZip = (nome) =>\n  String(nome || 'arquivo.pdf')\n    .trim()\n    .replace(/[\\\\/:*?\"<>|]/g, '_');\n\nfor (let i = 0; i < itensBaixados.length; i++) {\n  const item = itensBaixados[i];\n  const meta = metadadosArquivos[i]?.json || {};\n  const bin = item.binary?.data;\n\n  // Se o download falhou (erro Graph API sem binário), registra a falha em vez de sumir silenciosamente\n  if (!bin) {\n    falhasDownload.push({\n      numeroNf: meta.numeroNf || 'N/A',\n      codigoLoja: meta.codigoLoja || 'N/A',\n      nomeLoja: meta.nomeLoja || 'N/A',\n      fileName: meta.fileName || 'N/A',\n      idempotencyKey: meta.idempotencyKey || '',\n      erro: item.json?.error?.message || 'Binário ausente no retorno do download',\n    });\n    continue;\n  }\n\n  const chave = `arquivo_${chaves.length}`;\n  let nomeBase = sanitizarNomeArquivoZip(meta.fileName || bin.fileName || `NF__${meta.numeroNf || i}.pdf`);\n  let nomeFinal = nomeBase;\n\n  // Garante unicidade absoluta de nome dentro do .ZIP (mesmo com 2, 3 ou N arquivos de nome repetido)\n  if (nomesUsados.has(nomeFinal.toLowerCase())) {\n    const prefixoLoja = sanitizarNomeArquivoZip(meta.nomeLoja || `LOJA_${meta.codigoLoja || i}`).replace(/\\s+/g, '_');\n    const extMatch = nomeBase.match(/(\\.[^.]+)$/);\n    const ext = extMatch ? extMatch[1] : '.pdf';\n    const stem = extMatch ? nomeBase.slice(0, -ext.length) : nomeBase;\n    let tentativa = `${prefixoLoja}_${stem}${ext}`;\n    let seq = 2;\n    while (nomesUsados.has(tentativa.toLowerCase())) {\n      tentativa = `${prefixoLoja}_${stem}_${seq}${ext}`;\n      seq++;\n    }\n    nomeFinal = tentativa;\n  }\n  nomesUsados.add(nomeFinal.toLowerCase());\n\n  binaryConsolidado[chave] = {\n    ...bin,\n    fileName: nomeFinal,\n  };\n  chaves.push(chave);\n\n  if (meta.idempotencyKey) {\n    chavesNfsNoZip.add(meta.idempotencyKey);\n  }\n}\n\nif (chaves.length === 0) {\n  throw new Error('[ERRO DE COMPACTAÇÃO] Nenhum binário PDF válido foi retornado pelo download das NFs.');\n}\n\n// Reconcilia matriz final das Colunas I e J:\n// Se alguma NF falhou no download e ficou com 0 PDFs dentro do .ZIP, reverte seu status para NÃO ENCONTRADA (para rebusca automática!)\nconst valoresColunasIJFinal = (conciliacao.valoresColunasIJ || []).map((par) => [...par]);\nconst mapaLinhasPorChave = conciliacao.mapaLinhasPorChave || {};\n\nfor (const falha of falhasDownload) {\n  if (falha.idempotencyKey && !chavesNfsNoZip.has(falha.idempotencyKey)) {\n    const indices = mapaLinhasPorChave[falha.idempotencyKey] || [];\n    for (const rIdx of indices) {\n      if (valoresColunasIJFinal[rIdx]) {\n        valoresColunasIJFinal[rIdx] = [\n          'NÃO ENCONTRADA',\n          `Falha download em ${params.DATA_PROCESSAMENTO}`,\n        ];\n      }\n    }\n  }\n}\n\n// Conta exatamente quantas linhas do Excel serão marcadas como ENCONTRADA neste lote\nlet totalLinhasExcelEncontradasLote = 0;\nfor (const key of chavesNfsNoZip) {\n  totalLinhasExcelEncontradasLote += (mapaLinhasPorChave[key] || []).length;\n}\n\nreturn [\n  {\n    json: {\n      totalArquivosNoZip: chaves.length,\n      totalNfsNoZip: chavesNfsNoZip.size,\n      totalLinhasExcelEncontradasLote,\n      totalFalhasDownload: falhasDownload.length,\n      falhasDownload,\n      chavesBinarias: chaves.join(','),\n      valoresColunasIJFinal,\n    },\n    binary: binaryConsolidado,\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        24720,
+        7024
+      ],
+      "id": "c2850d44-62e5-45f0-8d02-010178e97472",
+      "name": "Consolidar PDFs em Lote Único",
+      "notesInFlow": true,
+      "notes": "🧩 Agrupa N PDFs em 1 item p/ ZIP único"
+    },
+    {
+      "parameters": {
+        "operation": "compress",
+        "binaryPropertyName": "={{ $json.chavesBinarias }}",
+        "fileName": "={{ $('Definir Parâmetros').first().json.NOME_ARQUIVO }}"
+      },
+      "type": "n8n-nodes-base.compression",
+      "typeVersion": 1.1,
+      "position": [
+        24944,
+        7024
+      ],
+      "id": "14a3589a-75bd-4c6c-ae61-373d0167b68f",
+      "name": "Compactar NFs em Arquivo ZIP",
+      "notesInFlow": true,
+      "notes": "📦 Gera 1 pacote .ZIP com todas as NFs"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.controleDriveId }}/items/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.pastaControleId }}:/{{ encodeURIComponent($('Definir Parâmetros').first().json.SUBPASTA_SAIDA_LOTES) }}/{{ encodeURIComponent($('Definir Parâmetros').first().json.NOME_ARQUIVO) }}:/content?@microsoft.graph.conflictBehavior=rename",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        25168,
+        7024
+      ],
+      "id": "8bcf8aab-adfc-4060-ab09-03c9f1751492",
+      "name": "Salvar Lote ZIP no SharePoint - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "☁️ Upload seguro (rename) .ZIP"
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.controleDriveId }}/items/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.pastaControleId }}:/{{ encodeURIComponent($('Definir Parâmetros').first().json.SUBPASTA_SAIDA_LOTES) }}:/children?$top=200&$select=id,name,createdDateTime,lastModifiedDateTime,folder,parentReference",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        25616,
+        7024
+      ],
+      "id": "3ea0610f-5268-4b36-823d-a5e26d85dff1",
+      "name": "Listar Raiz de Lotes ZIP - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🔎 Inspeciona raiz para higiene anual"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Selecionar apenas o 1 arquivo .ZIP mais antigo de dias anteriores na subpasta de saída para higiene progressiva anual\n * @entrada  Lista de itens da subpasta SUBPASTA_SAIDA_LOTES via Graph API + 'Definir Parâmetros'\n * @saida    { temArquivoParaArquivar, arquivoId, arquivoNome, anoArquivo, pastaAnoExistenteId, controleDriveId, pastaControleId, subpastaSaida }\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst infoContexto = $('Resolver Metadados dos Diretórios e Planilha').first().json;\nconst nomeArquivoAtual = String(params.NOME_ARQUIVO || '').trim();\nconst subpastaSaida = String(params.SUBPASTA_SAIDA_LOTES || 'Lotes_Enviados').trim();\nconst prefixoBase = nomeArquivoAtual.replace(/\\d{8}\\.zip$/i, '') || 'lote_nfs_';\nconst prefixoHoje = prefixoBase + DateTime.now().setZone('America/Sao_Paulo').toFormat('yyyyMMdd');\n\nconst resp = $input.first()?.json || {};\nconst itens = Array.isArray(resp.value) ? resp.value : [];\n\nconst candidatos = itens\n  .filter(\n    (item) =>\n      item &&\n      !item.folder &&\n      item.name &&\n      item.name.toLowerCase() !== nomeArquivoAtual.toLowerCase() &&\n      !item.name.toLowerCase().startsWith(prefixoHoje.toLowerCase()) &&\n      item.name.toLowerCase().endsWith('.zip')\n  )\n  .sort((a, b) => {\n    const dtA = new Date(a.createdDateTime || a.lastModifiedDateTime || 0).getTime();\n    const dtB = new Date(b.createdDateTime || b.lastModifiedDateTime || 0).getTime();\n    return dtA - dtB;\n  });\n\nif (candidatos.length === 0) {\n  return [\n    {\n      json: {\n        temArquivoParaArquivar: false,\n        arquivoId: '',\n        arquivoNome: '',\n        anoArquivo: params.ANO_REFERENCIA,\n        pastaAnoExistenteId: '',\n        controleDriveId: infoContexto.controleDriveId,\n        pastaControleId: infoContexto.pastaControleId,\n        subpastaSaida,\n      },\n    },\n  ];\n}\n\nconst maisAntigo = candidatos[0];\nconst dataCriacao = DateTime.fromISO(\n  String(maisAntigo.createdDateTime || maisAntigo.lastModifiedDateTime || '').trim(),\n  { zone: 'America/Sao_Paulo' }\n);\nconst anoArquivo = dataCriacao.isValid ? dataCriacao.toFormat('yyyy') : String(params.ANO_REFERENCIA);\n\nconst pastaAnoExistente = itens.find(\n  (item) => item && item.folder && String(item.name).trim() === anoArquivo\n);\n\nreturn [\n  {\n    json: {\n      temArquivoParaArquivar: true,\n      arquivoId: maisAntigo.id,\n      arquivoNome: maisAntigo.name,\n      anoArquivo,\n      pastaAnoExistenteId: pastaAnoExistente?.id || '',\n      controleDriveId: infoContexto.controleDriveId,\n      pastaControleId: infoContexto.pastaControleId,\n      subpastaSaida,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        25840,
+        7024
+      ],
+      "id": "139ec0d5-2ea1-4fbe-87d9-3fdfd4044976",
+      "name": "Selecionar Arquivo Antigo para Higiene",
+      "notesInFlow": true,
+      "notes": "🧹 Seleciona 1 lote antigo p/ arquivar"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d1000000-0000-4000-8000-000000000005",
+              "leftValue": "={{ $json.temArquivoParaArquivar }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        26064,
+        7024
+      ],
+      "id": "7cfac876-7f8a-4b42-8289-38dc0ced1a8f",
+      "name": "Tem Arquivo Antigo para Arquivar?",
+      "notesInFlow": true,
+      "notes": "🚦 Há arquivo elegível na raiz?"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $json.controleDriveId }}/items/{{ $json.pastaControleId }}:/{{ encodeURIComponent($json.subpastaSaida) }}:/children",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": \"{{ $json.anoArquivo }}\",\n  \"folder\": {},\n  \"@microsoft.graph.conflictBehavior\": \"fail\"\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        26288,
+        6928
+      ],
+      "id": "0f5e30a4-e840-4eda-ba48-63d94c0d8dd7",
+      "name": "Garantir Subpasta Anual no SharePoint - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "📁 Cria/obtém pasta anual {ANO}"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Selecionar Arquivo Antigo para Higiene').first().json.controleDriveId }}/items/{{ $('Selecionar Arquivo Antigo para Higiene').first().json.arquivoId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"parentReference\": {\n    \"id\": \"{{ $json.id || $('Selecionar Arquivo Antigo para Higiene').first().json.pastaAnoExistenteId }}\"\n  },\n  \"@microsoft.graph.conflictBehavior\": \"replace\"\n}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        26512,
+        6928
+      ],
+      "id": "a5ae5674-9a53-4c90-ac23-5483912dc56c",
+      "name": "Mover Arquivo Antigo para Subpasta Anual - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "🧹 Move lote antigo via PATCH metadata"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Construir notificação HTML compatível com Microsoft Outlook (MSO) com resumo do lote e link direto para download do pacote .ZIP no SharePoint\n * @entrada  Dados de 'Conciliar NFs por Regex e Filtrar Encontradas', contadores reais de 'Consolidar PDFs em Lote Único' e metadados de 'Salvar Lote ZIP no SharePoint - Graph API'\n * @saida    Item único contendo { htmlRelatorio, linkDownloadZip, tamanhoZipMb }\n */\n\nconst params = $('Definir Parâmetros').first().json;\nconst conciliacao = $('Conciliar NFs por Regex e Filtrar Encontradas').first().json;\nconst consolidacao = $('Consolidar PDFs em Lote Único').first().json || {};\nconst totalPdfsNoZip = Number(consolidacao.totalArquivosNoZip ?? conciliacao.totalArquivosPdfBaixados ?? 0);\nconst totalNfsNoZip = Number(consolidacao.totalNfsNoZip ?? conciliacao.totalNfsEncontradas ?? 0);\nconst resumoArquivosTexto =\n  totalPdfsNoZip === totalNfsNoZip\n    ? `${totalPdfsNoZip} ARQUIVOS PDF`\n    : `${totalPdfsNoZip} ARQUIVOS PDF (${totalNfsNoZip} NFs)`;\n\nlet linkDownloadZip = params.URL_PASTA_PLANILHA_WEB;\nlet tamanhoZipBytes = 0;\nlet nomeArquivoFinal = params.NOME_ARQUIVO;\n\nif (conciliacao.possuiArquivosParaDownload) {\n  try {\n    const uploadNode = $('Salvar Lote ZIP no SharePoint - Graph API').first();\n    if (uploadNode && uploadNode.json) {\n      if (uploadNode.json.webUrl) {\n        linkDownloadZip = uploadNode.json.webUrl;\n      }\n      if (uploadNode.json.name) {\n        nomeArquivoFinal = uploadNode.json.name;\n      }\n      tamanhoZipBytes = Number(uploadNode.json.size || 0);\n    }\n  } catch (e) {\n    linkDownloadZip = params.URL_PASTA_PLANILHA_WEB;\n  }\n}\n\nconst tamanhoZipMb = tamanhoZipBytes > 0 ? (tamanhoZipBytes / (1024 * 1024)).toFixed(2) + ' MB' : '';\n\nconst escapeHtml = (unsafe) =>\n  String(unsafe ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n\nconst htmlRelatorio = `<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" lang=\"pt-BR\">\n<head>\n    <meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"light\" />\n    <meta name=\"supported-color-schemes\" content=\"light\" />\n    <title>Lote de Documentos Fiscais Disponível</title>\n    <style type=\"text/css\">\n        #outlook a { padding:0; }\n        body { width:100% !important; margin:0 !important; padding:0 !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }\n        table { border-collapse:collapse; mso-table-lspace:0pt; mso-table-rspace:0pt; }\n        table td { border-collapse:collapse; }\n        p, h1, h2 { margin:0; padding:0; }\n        @media only screen and (max-width:620px) {\n            .outer-pad { padding:0 !important; }\n            .email-container { width:100% !important; max-width:560px !important; border-radius:0 !important; }\n            .content-pad { padding-left:20px !important; padding-right:20px !important; }\n            .details-table, .file-table { width:100% !important; }\n        }\n    </style>\n</head>\n<body bgcolor=\"#f4f6f8\" style=\"margin:0; padding:0; background-color:#f4f6f8 !important; font-family:Arial, 'Helvetica Neue', Helvetica, sans-serif; color-scheme:light;\">\n<table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" bgcolor=\"#f4f6f8\">\n    <tr>\n        <td class=\"outer-pad\" align=\"center\" bgcolor=\"#f4f6f8\" style=\"padding:24px 0 20px 0;\">\n            <!--[if mso]>\n            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"560\" align=\"center\">\n                <tr><td width=\"560\">\n            <![endif]-->\n            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"560\" bgcolor=\"#ffffff\"\n                   class=\"email-container\"\n                   style=\"width:560px; background-color:#ffffff !important; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;\">\n                <tr>\n                    <td align=\"center\" bgcolor=\"#0f172a\" style=\"padding:24px 20px; background-color:#0f172a;\">\n                        <p style=\"margin:0; color:#94a3b8; font-size:11px; line-height:16px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase;\">\n                            AUTOMAÇÃO DE CONCILIAÇÃO DOCUMENTAL\n                        </p>\n                        <h1 style=\"margin:8px 0 0 0; color:#ffffff; font-size:22px; line-height:28px; font-weight:700;\">\n                            Lote de Documentos Disponível\n                        </h1>\n                    </td>\n                </tr>\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:24px 28px 20px 28px;\">\n                        <p style=\"margin:0; color:#334155; font-size:13px; line-height:20px; text-align:center;\">\n                            A triagem e compactação automatizada de documentos fiscais referentes a\n                            <strong>${escapeHtml(conciliacao.dataReferencia)}</strong> foi concluída com sucesso.\n                            <br /><br />\n                            O pacote contendo <strong>${totalPdfsNoZip} arquivos PDF</strong> (${totalNfsNoZip} NFs)\n                            já está disponível no repositório <span style=\"color:#0f766e; font-weight:700;\">SharePoint</span>.\n                        </p>\n                    </td>\n                </tr>\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 24px 20px 24px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"440\"\n                               bgcolor=\"#f8fafc\" class=\"file-table\"\n                               style=\"width:440px; background-color:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #0f766e; border-radius:6px; border-collapse:separate;\">\n                            <tr>\n                                <td style=\"padding:14px 16px;\">\n                                    <p style=\"margin:0; color:#0f172a; font-size:13px; line-height:18px; font-weight:700;\">\n                                        [ZIP] ${escapeHtml(nomeArquivoFinal)}\n                                    </p>\n                                    <p style=\"margin:4px 0 0 0; color:#0f766e; font-size:11px; line-height:15px; font-weight:700; text-transform:uppercase;\">\n                                        ${tamanhoZipMb ? escapeHtml(tamanhoZipMb) + ' · ' : ''}DISPONÍVEL NO SHAREPOINT\n                                    </p>\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 24px 24px 24px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"440\"\n                               bgcolor=\"#f8fafc\" class=\"details-table\"\n                               style=\"width:440px; background-color:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; border-collapse:separate;\">\n                            <tr>\n                                <td style=\"padding:16px 18px;\">\n                                    <h2 style=\"margin:0 0 12px 0; color:#0f172a; font-size:14px; line-height:18px; font-weight:700; text-transform:uppercase;\">\n                                        DETALHES DO PROCESSAMENTO\n                                    </h2>\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                                        <tr>\n                                            <td width=\"50%\" valign=\"top\" style=\"width:50%; padding:0 12px 12px 0;\">\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Data de Referência:</p>\n                                                <p style=\"margin:2px 0 0 0; color:#475569; font-size:12px;\">${escapeHtml(conciliacao.dataReferencia)}</p>\n                                            </td>\n                                            <td width=\"50%\" valign=\"top\" style=\"width:50%; padding:0 0 12px 0;\">\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Pacote Gerado:</p>\n                                                <p style=\"margin:2px 0 0 0; color:#475569; font-size:12px;\">${escapeHtml(nomeArquivoFinal)}</p>\n                                            </td>\n                                        </tr>\n                                        <tr>\n                                            <td width=\"50%\" valign=\"top\" style=\"width:50%; padding:0 12px 12px 0;\">\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Arquivos no Lote:</p>\n                                                <p style=\"margin:2px 0 0 0; color:#475569; font-size:12px;\">${resumoArquivosTexto}</p>\n                                            </td>\n                                            <td width=\"50%\" valign=\"top\" style=\"width:50%; padding:0 0 12px 0;\">\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Tamanho do Pacote:</p>\n                                                <p style=\"margin:2px 0 0 0; color:#475569; font-size:12px;\">${tamanhoZipMb ? escapeHtml(tamanhoZipMb) : 'Não informado'}</p>\n                                            </td>\n                                        </tr>\n                                        <tr>\n                                            <td colspan=\"2\" style=\"padding-top:8px; border-top:1px solid #e2e8f0;\">\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Subpasta de Destino:</p>\n                                                <p style=\"margin:2px 0 0 0; color:#475569; font-size:12px;\">${escapeHtml(params.SUBPASTA_SAIDA_LOTES)}</p>\n                                            </td>\n                                        </tr>\n                                    </table>\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n                <tr>\n                    <td align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 20px 28px 20px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" bgcolor=\"#0f766e\"\n                               style=\"background-color:#0f766e; border-radius:6px; border-collapse:separate;\">\n                            <tr>\n                                <td align=\"center\" style=\"padding:13px 24px;\">\n                                    <a href=\"${escapeHtml(linkDownloadZip)}\" target=\"_blank\" rel=\"noopener noreferrer\"\n                                       style=\"display:inline-block; color:#ffffff !important; font-size:14px; line-height:20px; font-weight:700; text-decoration:none;\">\n                                        <font color=\"#ffffff\">Baixar Pacote no SharePoint</font>\n                                    </a>\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n                <tr>\n                    <td align=\"center\" bgcolor=\"#f8fafc\" style=\"padding:18px 24px; background-color:#f8fafc; border-top:1px solid #e2e8f0;\">\n                        <p style=\"margin:0; color:#475569; font-size:11px; line-height:16px; font-weight:700;\">\n                            Equipe de Automação e Engenharia de Dados\n                        </p>\n                        <p style=\"margin:6px 0 0 0; color:#64748b; font-size:10px; line-height:14px;\">\n                            Mensagem gerada automaticamente por rotina de conciliação. Por favor, não responda a este e-mail.\n                        </p>\n                    </td>\n                </tr>\n            </table>\n            <!--[if mso]>\n                </td></tr>\n            </table>\n            <![endif]-->\n        </td>\n    </tr>\n</table>\n</body>\n</html>\n`;\n\nreturn [\n  {\n    json: {\n      ...conciliacao,\n      linkDownloadZip,\n      tamanhoZipMb,\n      htmlRelatorio,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        26752,
+        7120
+      ],
+      "id": "a6883fce-eacd-4ce4-b342-774317ee7ca4",
+      "name": "Montar Relatório HTML de Conciliação",
+      "notesInFlow": true,
+      "notes": "🎨 Gera notificação simples c/ link ZIP"
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_TO }}",
+        "subject": "={{ $('Definir Parâmetros').first().json.ASSUNTO_SUCESSO }}",
+        "bodyContent": "={{ $json.htmlRelatorio }}",
+        "additionalFields": {
+          "bccRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_BCC }}",
+          "from": "={{ $('Definir Parâmetros').first().json.EMAIL_FROM }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        26976,
+        7120
+      ],
+      "id": "ac7add68-fe01-4b4d-a32b-06d204ee0660",
+      "name": "Enviar Relatório de Conciliação - Outlook",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_OUTLOOK_OAUTH2",
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "📧 Envia notificação HTML c/ link ZIP + BCC"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * @objetivo Construir template HTML compatível com Microsoft Outlook (MSO) para aviso de Sem Movimento\n *           (quando todas as NFs já estão ENCONTRADA ou nenhum novo PDF foi localizado)\n * @entrada  Saída de 'Mapear De-Para Lojas e Agrupar por Filial' ou 'Marcar NFs Não Encontradas na Planilha - Graph API'\n * @saida    { temMovimento, dataReferencia, motivoSemMovimento, htmlSemMovimento }\n */\n\nconst infoMod = $('Resolver Metadados dos Diretórios e Planilha').first().json;\nconst dadosMapeamento = $('Mapear De-Para Lojas e Agrupar por Filial').first().json || {};\n\nlet motivo = dadosMapeamento.motivoSemMovimento || '';\nif (!motivo) {\n  try {\n    const dadosConciliacao = $('Conciliar NFs por Regex e Filtrar Encontradas').first().json;\n    if (dadosConciliacao && dadosConciliacao.motivoSemMovimento) {\n      motivo = dadosConciliacao.motivoSemMovimento;\n    }\n  } catch (e) {\n    motivo = '';\n  }\n}\nif (!motivo) {\n  motivo = 'Não foram identificadas novas Notas Fiscais pendentes com arquivos PDF disponíveis nas pastas das filiais.';\n}\n\nconst escapeHtml = (unsafe) =>\n  String(unsafe ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;')\n    .replace(/'/g, '&#039;');\n\nconst htmlSemMovimento = `<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" lang=\"pt-BR\">\n<head>\n    <meta http-equiv=\"Content-Type\" content=\"text/html; charset=UTF-8\" />\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />\n    <meta name=\"color-scheme\" content=\"light\" />\n    <meta name=\"supported-color-schemes\" content=\"light\" />\n    <title>Informativo Diário — Sem Movimento</title>\n    <style type=\"text/css\">\n        #outlook a { padding:0; }\n        body { width:100% !important; margin:0 !important; padding:0 !important; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }\n        table { border-collapse:collapse; mso-table-lspace:0pt; mso-table-rspace:0pt; }\n        table td { border-collapse:collapse; }\n        p, h1, h2 { margin:0; padding:0; }\n        @media only screen and (max-width:620px) {\n            .outer-pad { padding:0 !important; }\n            .email-container { width:100% !important; max-width:560px !important; border-radius:0 !important; }\n            .content-pad { padding-left:20px !important; padding-right:20px !important; }\n            .details-table { width:100% !important; }\n        }\n    </style>\n</head>\n<body bgcolor=\"#f4f6f8\" style=\"margin:0; padding:0; background-color:#f4f6f8 !important; font-family:Arial, 'Helvetica Neue', Helvetica, sans-serif; color-scheme:light;\">\n<table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" bgcolor=\"#f4f6f8\">\n    <tr>\n        <td class=\"outer-pad\" align=\"center\" bgcolor=\"#f4f6f8\" style=\"padding:24px 0 20px 0;\">\n            <!--[if mso]>\n            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"560\" align=\"center\">\n                <tr><td width=\"560\">\n            <![endif]-->\n            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"560\" bgcolor=\"#ffffff\"\n                   class=\"email-container\"\n                   style=\"width:560px; background-color:#ffffff !important; border:1px solid #e2e8f0; border-radius:8px; overflow:hidden;\">\n                <tr>\n                    <td align=\"center\" bgcolor=\"#0f172a\" style=\"padding:24px 20px; background-color:#0f172a;\">\n                        <p style=\"margin:0; color:#94a3b8; font-size:11px; line-height:16px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase;\">\n                            AUTOMAÇÃO DE CONCILIAÇÃO DOCUMENTAL\n                        </p>\n                        <h1 style=\"margin:8px 0 0 0; color:#ffffff; font-size:22px; line-height:28px; font-weight:700;\">\n                            Informativo Diário — Sem Movimento\n                        </h1>\n                    </td>\n                </tr>\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:24px 28px 18px 28px;\">\n                        <p style=\"margin:0; color:#334155; font-size:13px; line-height:20px; text-align:center;\">\n                            A rotina automatizada de conciliação fiscal foi executada com sucesso. Não foram identificados\n                            novos documentos elegíveis para compactação na data de referência.\n                        </p>\n                    </td>\n                </tr>\n                <tr>\n                    <td class=\"content-pad\" align=\"center\" bgcolor=\"#ffffff\" style=\"padding:0 24px 24px 24px;\">\n                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"440\"\n                               bgcolor=\"#f8fafc\" class=\"details-table\"\n                               style=\"width:440px; background-color:#f8fafc; border:1px solid #cbd5e1; border-left:4px solid #64748b; border-radius:6px; border-collapse:separate;\">\n                            <tr>\n                                <td style=\"padding:16px 18px;\">\n                                    <h2 style=\"margin:0 0 10px 0; color:#0f172a; font-size:14px; line-height:18px; font-weight:700; text-transform:uppercase;\">\n                                        RESUMO DA EXECUÇÃO\n                                    </h2>\n                                    <p style=\"margin:0 0 14px 0; color:#334155; font-size:12px; line-height:19px;\">\n                                        ${escapeHtml(motivo)}\n                                    </p>\n                                    <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"border-top:1px solid #e2e8f0; padding-top:10px;\">\n                                        <tr>\n                                            <td style=\"padding-top:10px;\">\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Data de Referência:</p>\n                                                <p style=\"margin:2px 0 10px 0; color:#475569; font-size:12px;\">${escapeHtml(infoMod.dataReferencia)}</p>\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Arquivo Monitorado:</p>\n                                                <p style=\"margin:2px 0 10px 0; color:#475569; font-size:12px;\">${escapeHtml(infoMod.planilhaNome)}</p>\n                                                <p style=\"margin:0; color:#0f172a; font-size:12px; font-weight:700;\">Última Modificação no SharePoint:</p>\n                                                <p style=\"margin:2px 0 0 0; color:#475569; font-size:12px;\">${escapeHtml(infoMod.dataModificacaoFormatada)}</p>\n                                            </td>\n                                        </tr>\n                                    </table>\n                                </td>\n                            </tr>\n                        </table>\n                    </td>\n                </tr>\n                <tr>\n                    <td align=\"center\" bgcolor=\"#f8fafc\" style=\"padding:18px 24px; background-color:#f8fafc; border-top:1px solid #e2e8f0;\">\n                        <p style=\"margin:0; color:#475569; font-size:11px; line-height:16px; font-weight:700;\">\n                            Equipe de Automação e Engenharia de Dados\n                        </p>\n                        <p style=\"margin:6px 0 0 0; color:#64748b; font-size:10px; line-height:14px;\">\n                            Mensagem gerada automaticamente por rotina de conciliação. Por favor, não responda a este e-mail.\n                        </p>\n                    </td>\n                </tr>\n            </table>\n            <!--[if mso]>\n                </td></tr>\n            </table>\n            <![endif]-->\n        </td>\n    </tr>\n</table>\n</body>\n</html>\n`;\n\nreturn [\n  {\n    json: {\n      temMovimento: false,\n      dataReferencia: infoMod.dataReferencia,\n      motivoSemMovimento: motivo,\n      htmlSemMovimento,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        26752,
+        7312
+      ],
+      "id": "ad1ef7be-ad94-4c1c-a2c2-a78e531be1b4",
+      "name": "Montar Aviso HTML Sem Movimento",
+      "notesInFlow": true,
+      "notes": "🎨 Gera HTML MSO de Sem Movimento"
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_TO }}",
+        "subject": "={{ $('Definir Parâmetros').first().json.ASSUNTO_SEM_MOVIMENTO }}",
+        "bodyContent": "={{ $json.htmlSemMovimento }}",
+        "additionalFields": {
+          "bccRecipients": "={{ $('Definir Parâmetros').first().json.EMAIL_BCC }}",
+          "from": "={{ $('Definir Parâmetros').first().json.EMAIL_FROM }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        26976,
+        7312
+      ],
+      "id": "9152ae24-210b-4ac7-bb7c-d0f2ae8786df",
+      "name": "Enviar Aviso Sem Movimento - Outlook",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_OUTLOOK_OAUTH2",
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "📧 Envia aviso Sem Movimento + BCC"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW_ID_EXECUTION_TELEMETRY}}",
+          "mode": "id",
+          "cachedResultUrl": "/workflow/{{WORKFLOW_ID_EXECUTION_TELEMETRY}}",
+          "cachedResultName": "[OBSERVABILIDADE] REGISTRO DE EXECUÇÕES"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PARENT_WORKFLOW_ID": "={{ $workflow.id }}",
+            "PARENT_WORKFLOW_NAME": "={{ $workflow.name }}",
+            "PARENT_EXECUTION_ID": "={{ $execution.id }}",
+            "PARENT_MODE": "={{ $execution.mode }}",
+            "PARENT_ITEM_COUNT": "={{ $input.all().length }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        27376,
+        6944
+      ],
+      "id": "c354bf49-38ea-44c5-9d06-d589be92b14b",
+      "name": "Registrar Telemetria de Execução - Subworkflow"
+    },
+    {
+      "parameters": {
+        "content": "## ⏺️ Telemetria de Sucesso\nInvoca o sub-workflow centralizado de observabilidade (`{{WORKFLOW_ID_EXECUTION_TELEMETRY}}`) ao término de execuções bem-sucedidas (sem bloquear a finalização do fluxo pai).",
+        "height": 320,
+        "width": 288,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        27312,
+        6800
+      ],
+      "typeVersion": 1,
+      "id": "691483dc-af89-4482-83cc-50d3e789131f",
+      "name": "Sticky Note Call de Sucesso"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.controleDriveId }}/items/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.planilhaItemId }}/workbook/worksheets/{{ encodeURIComponent($('Conciliar NFs por Regex e Filtrar Encontradas').first().json.worksheetId) }}/range(address='{{ $('Conciliar NFs por Regex e Filtrar Encontradas').first().json.enderecoRangeIJ }}')",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: $('Consolidar PDFs em Lote Único').first().json.valoresColunasIJFinal.map(r => [String(r[0] ?? ''), String(r[1] ?? '').replace('__NOME_ARQUIVO_SALVO__', $json.name || $('Definir Parâmetros').first().json.NOME_ARQUIVO)]) }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        25392,
+        7024
+      ],
+      "id": "d3f4ff96-c0ff-4b76-9fa1-41b931a60359",
+      "name": "Atualizar Colunas I e J na Planilha - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "✍️ Grava ENCONTRADA / NÃO ENCONTRADA (Cols I/J)"
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.controleDriveId }}/items/{{ $('Resolver Metadados dos Diretórios e Planilha').first().json.planilhaItemId }}/workbook/worksheets/{{ encodeURIComponent($json.worksheetId) }}/range(address='{{ $json.enderecoRangeIJ }}')",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ values: $json.valoresColunasIJ }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        26288,
+        7312
+      ],
+      "id": "145b4045-af3c-4727-ae1e-6c13575c8429",
+      "name": "Marcar NFs Não Encontradas na Planilha - Graph API",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "id": "CREDENTIAL_ID_MS_GRAPH_OAUTH2",
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "✍️ Grava NÃO ENCONTRADA nas Cols I/J"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Agendamento Diário (08h00)": {
+      "main": [
+        [
+          {
+            "node": "Definir Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "Listar Bibliotecas do Site Controle - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Bibliotecas do Site Controle - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Listar Pasta da Planilha de Controle - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Pasta da Planilha de Controle - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Listar Bibliotecas do Site Documentos - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Bibliotecas do Site Documentos - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Listar Raiz do Site Documentos - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Raiz do Site Documentos - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Planilha e Pasta de Lojas Acessíveis?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Planilha e Pasta de Lojas Acessíveis?": {
+      "main": [
+        [
+          {
+            "node": "Resolver Metadados dos Diretórios e Planilha",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Erro: Diretórios SharePoint Inacessíveis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolver Metadados dos Diretórios e Planilha": {
+      "main": [
+        [
+          {
+            "node": "Listar Abas da Planilha - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mapear De-Para Lojas e Agrupar por Filial": {
+      "main": [
+        [
+          {
+            "node": "Tem NFs Válidas na Planilha?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem NFs Válidas na Planilha?": {
+      "main": [
+        [
+          {
+            "node": "Desmembrar Grupos por Filial",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Montar Aviso HTML Sem Movimento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Desmembrar Grupos por Filial": {
+      "main": [
+        [
+          {
+            "node": "Listar Arquivos da Pasta da Filial - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Arquivos da Pasta da Filial - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Conciliar NFs por Regex e Filtrar Encontradas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conciliar NFs por Regex e Filtrar Encontradas": {
+      "main": [
+        [
+          {
+            "node": "Localizou Arquivos PDF nas Pastas?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Localizou Arquivos PDF nas Pastas?": {
+      "main": [
+        [
+          {
+            "node": "Desmembrar Arquivos Encontrados para Download",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Marcar NFs Não Encontradas na Planilha - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Desmembrar Arquivos Encontrados para Download": {
+      "main": [
+        [
+          {
+            "node": "Baixar PDF da NF - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Baixar PDF da NF - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Consolidar PDFs em Lote Único",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Consolidar PDFs em Lote Único": {
+      "main": [
+        [
+          {
+            "node": "Compactar NFs em Arquivo ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compactar NFs em Arquivo ZIP": {
+      "main": [
+        [
+          {
+            "node": "Salvar Lote ZIP no SharePoint - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Salvar Lote ZIP no SharePoint - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Atualizar Colunas I e J na Planilha - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Raiz de Lotes ZIP - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Selecionar Arquivo Antigo para Higiene",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Selecionar Arquivo Antigo para Higiene": {
+      "main": [
+        [
+          {
+            "node": "Tem Arquivo Antigo para Arquivar?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Arquivo Antigo para Arquivar?": {
+      "main": [
+        [
+          {
+            "node": "Garantir Subpasta Anual no SharePoint - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Montar Relatório HTML de Conciliação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Garantir Subpasta Anual no SharePoint - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Mover Arquivo Antigo para Subpasta Anual - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mover Arquivo Antigo para Subpasta Anual - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Montar Relatório HTML de Conciliação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar Relatório HTML de Conciliação": {
+      "main": [
+        [
+          {
+            "node": "Enviar Relatório de Conciliação - Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Relatório de Conciliação - Outlook": {
+      "main": [
+        [
+          {
+            "node": "Registrar Telemetria de Execução - Subworkflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Montar Aviso HTML Sem Movimento": {
+      "main": [
+        [
+          {
+            "node": "Enviar Aviso Sem Movimento - Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Aviso Sem Movimento - Outlook": {
+      "main": [
+        [
+          {
+            "node": "Registrar Telemetria de Execução - Subworkflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Listar Abas da Planilha - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Ler Células da Planilha (UsedRange) - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler Células da Planilha (UsedRange) - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Mapear De-Para Lojas e Agrupar por Filial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Marcar NFs Não Encontradas na Planilha - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Montar Aviso HTML Sem Movimento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Colunas I e J na Planilha - Graph API": {
+      "main": [
+        [
+          {
+            "node": "Listar Raiz de Lotes ZIP - Graph API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "{{WORKFLOW_ID_ERROR_HANDLER}}",
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveExecutionProgress": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "nodeGroups": [],
+  "tags": [],
+  "staticData": null
+}
