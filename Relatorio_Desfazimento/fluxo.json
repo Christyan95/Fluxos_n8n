@@ -1,0 +1,714 @@
+{
+  "name": "Relatório de Desfazimento",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⏺️ Observabilidade\nAcionado nas rotas terminais para registrar metadados de execução no subfluxo de observabilidade.",
+        "height": 320,
+        "width": 288,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        4016,
+        1744
+      ],
+      "typeVersion": 1,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW_ID_OBSERVABILITY}}",
+          "mode": "id",
+          "cachedResultName": "Subfluxo Observabilidade"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PARENT_WORKFLOW_ID": "={{ $workflow.id }}",
+            "PARENT_WORKFLOW_NAME": "={{ $workflow.name }}",
+            "PARENT_EXECUTION_ID": "={{ $execution.id }}",
+            "PARENT_MODE": "={{ $execution.mode }}",
+            "PARENT_ITEM_COUNT": "={{ $input.all().length }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        4080,
+        1888
+      ],
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "Subfluxo Observabilidade",
+      "retryOnFail": true,
+      "notes": "Aciona de forma assíncrona o subfluxo de observabilidade com metadados da execução."
+    },
+    {
+      "parameters": {
+        "content": "# 📋 RELATÓRIO DE DESFAZIMENTO\n**Objetivo:** Automação para extração de termos de desfazimento no Oracle ERP, validação prévia fail-fast, consolidação O(N), sincronização em lote com Microsoft Excel no SharePoint e notificação executiva com telemetria centralizada.\n\n### 🏛️ Diretrizes de Engenharia:\n- **Origem dos Dados:** Banco Oracle ERP (`TB_TERMOS_CABECALHO`, `TB_UNIDADES`, `TB_CLIENTES`, `TB_TERMOS_ITENS`, `TB_PRODUTOS`, `TB_TERMOS_DOCUMENTOS` — esquema genérico).\n- **Validação Prévia (Fail-Fast):** Checagem de disponibilidade do Microsoft Graph e da tabela Excel antes de consultar o banco de dados.\n- **Deduplicação e Agrupamento O(N):** Notas fiscais são agrupadas por termo em memória no nó Code.\n- **Higiene e Carga em Lote:** Limpeza do corpo da tabela (`dataBodyRange/delete`) seguida por inserção em lote (`rows`).\n- **Comunicação Executiva:** E-mails HTML responsivos via Microsoft Outlook com resumo gerencial e link para o SharePoint.\n- **Observabilidade:** Envio assíncrono de metadados para o subfluxo `{{WORKFLOW_ID_OBSERVABILITY}}`.",
+        "height": 440,
+        "width": 1596,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        816,
+        1264
+      ],
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Doc: Visão Geral"
+    },
+    {
+      "parameters": {
+        "content": "## 01 · Gatilho & Parâmetros\n**Objetivo:** Disparo semanal e centralização dos parâmetros de execução.\n**Governança:** Valores sensíveis injetados via `$env`; suporte a redirecionamento seguro de testes (`EMAIL_TESTE_OVERRIDE`).",
+        "height": 464,
+        "width": 412,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        816,
+        1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Card: 01 · Gatilho & Parâmetros"
+    },
+    {
+      "parameters": {
+        "content": "## 02 · Validação Prévia Fail-Fast\n**Objetivo:** Pre-flight check na Microsoft Graph API antes do I/O pesado.\n**Proteção:** Garante que token OAuth2 e tabela existam antes de executar query no banco de dados.",
+        "height": 464,
+        "width": 624,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1264,
+        1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Card: 02 · Validação Prévia Fail-Fast"
+    },
+    {
+      "parameters": {
+        "content": "## 03 · Extração Oracle ERP\n**Objetivo:** Consulta aos termos de desfazimento no banco Oracle.\n**Resiliência:** Tratamento de erro na conexão e rota informativa para \"Sem Movimento\" caso não haja registros.",
+        "height": 464,
+        "width": 836,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Card: 03 · Extração Oracle ERP"
+    },
+    {
+      "parameters": {
+        "content": "## 04 · Processamento O(N)\n**Objetivo:** Agrupar notas fiscais por termo e calcular KPIs.\n**Performance:** Deduplicação em memória RAM com complexidade linear O(N) e normalização de datas pt-BR imune ao bug de fuso UTC.",
+        "height": 464,
+        "width": 228,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2784,
+        1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Card: 04 · Processamento O(N)"
+    },
+    {
+      "parameters": {
+        "content": "## 05 · SharePoint & Delivery\n**Objetivo:** Limpeza e inserção em lote via Microsoft Graph API e entrega executiva via Outlook.\n**UX:** E-mail com KPIs consolidados e link direto da nuvem sem anexos pesados na rede.",
+        "height": 464,
+        "width": 760,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3040,
+        1744
+      ],
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Card: 05 · SharePoint & Delivery"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * 1"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Agendamento Semanal",
+      "notes": "Execução automática programada para toda segunda-feira às 08h00 (horário de Brasília)."
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "00000000-0000-4000-8001-000000000001",
+              "name": "GRAPH_DRIVE_ID",
+              "value": "={{ $env.GRAPH_DRIVE_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000002",
+              "name": "GRAPH_ITEM_ID",
+              "value": "={{ $env.GRAPH_ITEM_ID }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000003",
+              "name": "EXCEL_TABLE_NAME",
+              "value": "={{ $env.EXCEL_TABLE_NAME || 'TabelaDesfazimento' }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000004",
+              "name": "SHAREPOINT_PORTAL_URL",
+              "value": "={{ $env.SHAREPOINT_PORTAL_URL }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000005",
+              "name": "EMAILS_DESTINATARIOS",
+              "value": "={{ $env.REPORT_RECIPIENTS }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000006",
+              "name": "EMAILS_BCC",
+              "value": "={{ $env.REPORT_BCC_RECIPIENTS || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000007",
+              "name": "EMAIL_ALERTA_TI",
+              "value": "={{ $env.IT_ALERT_EMAIL }}",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000008",
+              "name": "FILTRAR_PERIODO",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000009",
+              "name": "DIAS_HISTORICO",
+              "value": 7,
+              "type": "number"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000010",
+              "name": "DATA_MANUAL",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "00000000-0000-4000-8001-000000000011",
+              "name": "EMAIL_TESTE_OVERRIDE",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1088,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "Definir Parâmetros Globais",
+      "notes": "Dicionário Central de Parâmetros: centraliza variáveis de ambiente do SharePoint, destinatários e flags operacionais."
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Definir Parâmetros Globais').first().json.GRAPH_DRIVE_ID }}/items/{{ $('Definir Parâmetros Globais').first().json.GRAPH_ITEM_ID }}/workbook/tables/{{ $('Definir Parâmetros Globais').first().json.EXCEL_TABLE_NAME }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftExcelOAuth2Api",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1312,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "Checar Tabela Excel Graph",
+      "credentials": {
+        "microsoftExcelOAuth2Api": {
+          "name": "Microsoft_Excel_OAuth2"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Validação prévia (Fail-Fast Gate): verifica se o Microsoft Graph está acessível e se a tabela de desfazimento existe antes de rodar query no Oracle."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "00000000-0000-4000-8002-000000000001",
+              "leftValue": "={{ $json.name || $json.id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1520,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "Tabela Excel Acessível?",
+      "notes": "Decisão Fail-Fast: Se a tabela for encontrada, segue para extração no Oracle. Caso contrário, interrompe com alerta."
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Definir Parâmetros Globais').first().json.EMAIL_TESTE_OVERRIDE || $('Definir Parâmetros Globais').first().json.EMAIL_ALERTA_TI }}",
+        "subject": "=🚨 [PRE-FLIGHT] Falha de Acesso ao SharePoint/Excel - {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}",
+        "bodyContent": "=<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n    <meta charset=\"UTF-8\">\n    <title>Alerta Pre-Flight Fail-Fast</title>\n</head>\n<body style=\"margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Inter', Helvetica, Arial, sans-serif;\">\n    <table width=\"100%\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #f1f5f9; padding: 40px 0;\">\n        <tr>\n            <td align=\"center\">\n                <table width=\"600\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);\">\n                    <tr>\n                        <td align=\"center\" bgcolor=\"#7f1d1d\" style=\"background: linear-gradient(180deg, #7f1d1d 0%, #991b1b 100%); padding: 35px 0;\">\n                            <img src=\"{{ $env.COMPANY_LOGO_URL }}\" alt=\"Logo Corporativo\" width=\"180\" style=\"display: block; border: 0;\">\n                        </td>\n                    </tr>\n                    <tr>\n                        <td style=\"padding: 40px;\">\n                            <h1 style=\"text-align: center; margin: 0; font-size: 24px; color: #991b1b;\">\n                                ⚠️ Interrupção Preventiva (Fail-Fast)<br><span style=\"color: #1f2937; font-size: 18px; font-weight: normal;\">Microsoft Graph / SharePoint Inacessível</span>\n                            </h1>\n                            <p style=\"text-align: center; margin-top: 15px; font-size: 15px; color: #4b5563; line-height: 1.6;\">\n                                A rotina automática detectou que a planilha ou tabela de destino no SharePoint está indisponível. Para evitar consumo desnecessário de I/O no Oracle e inconsistência de dados, o fluxo foi pausado preventivamente.\n                            </p>\n                            <div style=\"margin: 25px 0; background-color: #fef2f2; border-left: 5px solid #ef4444; border-radius: 8px; padding: 20px;\">\n                                <strong style=\"color: #991b1b; display: block; margin-bottom: 8px;\">DETALHES DO RETORNO:</strong>\n                                <div style=\"font-family: monospace; font-size: 13px; color: #111827; background: #ffffff; padding: 12px; border: 1px solid #fecaca; border-radius: 4px; word-break: break-word;\">\n                                    {{ $json.error?.message || $json.message || JSON.stringify($json) }}\n                                </div>\n                            </div>\n                            <p style=\"font-size: 13px; color: #6b7280; text-align: center;\">Acesse as credenciais do Microsoft Graph ou verifique a permissão na pasta de trabalho no SharePoint.</p>\n                        </td>\n                    </tr>\n                </table>\n            </td>\n        </tr>\n    </table>\n</body>\n</html>",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        1728,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "Alerta Falha Pre-flight Graph",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "Alerta de infraestrutura disparado quando a tabela de destino do SharePoint não responde ao pre-flight."
+    },
+    {
+      "parameters": {
+        "query": "=SELECT\n    c.ID_TERMO         AS COD_DESFAZIMENTO,\n    c.ID_UNIDADE       AS COD_EMPRESA,\n    e.NOME_UNIDADE     AS EMPRESA,\n    c.ID_CLIENTE       AS COD_CLIENTE,\n    t.RAZAO_SOCIAL     AS CLIENTE,\n    c.DATA_EMISSAO     AS DT_EMISSAO,\n    c.VALOR_TOTAL      AS TOTAL_DESFAZIMENTO,\n\n    i.ID_PRODUTO       AS COD_PRODUTO,\n    p.DESCRICAO        AS PRODUTO,\n    i.QUANTIDADE       AS QTD_DESFEITA,\n    i.VALOR_UNITARIO   AS VLR_UNITARIO,\n    i.VALOR_TOTAL_ITEM AS TOTAL_ITEM,\n\n    d.NUMERO_NF        AS NF_NUMERO,\n    d.VALOR_TOTAL_NF   AS TOTAL_DESFAZ_NF\n\nFROM TB_TERMOS_CABECALHO c\n     JOIN TB_UNIDADES    e ON e.ID_UNIDADE = c.ID_UNIDADE\n     JOIN TB_CLIENTES    t ON t.ID_CLIENTE = c.ID_CLIENTE\n     JOIN TB_TERMOS_ITENS i ON i.ID_TERMO = c.ID_TERMO\n     JOIN TB_PRODUTOS    p ON p.ID_PRODUTO = i.ID_PRODUTO\n     LEFT JOIN TB_TERMOS_DOCUMENTOS d\n            ON d.ID_TERMO = i.ID_TERMO\n           AND d.SEQ_DOCUMENTO = i.SEQ_DOCUMENTO\n\nORDER BY\n    c.ID_TERMO,\n    i.SEQ_DOCUMENTO,\n    d.NUMERO_NF"
+      },
+      "type": "n8n-nodes-oracle-database-parameterization.Oracle Database with Parameterization",
+      "typeVersion": 1,
+      "position": [
+        1968,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "Extrair Termos Desfazimento Oracle",
+      "credentials": {
+        "oracleCredentials": {
+          "name": "Oracle_ERP_ReadOnly"
+        }
+      },
+      "onError": "continueErrorOutput",
+      "notes": "Executa a consulta consolidada de termos de desfazimento no banco Oracle (esquema relacional genérico)."
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Definir Parâmetros Globais').first().json.EMAIL_TESTE_OVERRIDE || $('Definir Parâmetros Globais').first().json.EMAIL_ALERTA_TI }}",
+        "subject": "=🚨 [CRÍTICO] Falha no Banco Oracle (Desfazimentos) - {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}",
+        "bodyContent": "=<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n    <meta charset=\"UTF-8\">\n    <title>Alerta Crítico - Oracle</title>\n</head>\n<body style=\"margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Inter', Helvetica, Arial, sans-serif;\">\n    <table width=\"100%\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #f1f5f9; padding: 40px 0;\">\n        <tr>\n            <td align=\"center\">\n                <table width=\"600\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);\">\n                    <tr>\n                        <td align=\"center\" bgcolor=\"#0f172a\" style=\"background: linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%); padding: 35px 0;\">\n                            <img src=\"{{ $env.COMPANY_LOGO_URL }}\" alt=\"Logo Corporativo\" width=\"180\" style=\"display: block; border: 0;\">\n                        </td>\n                    </tr>\n                    <tr>\n                        <td style=\"padding: 40px;\">\n                            <h1 style=\"text-align: center; margin: 0; font-size: 24px; color: #1f2937;\">\n                                Alerta de Infraestrutura<br><span style=\"color: #dc2626;\">Falha no Banco Oracle</span>\n                            </h1>\n                            <p style=\"text-align: center; margin-top: 15px; font-size: 15px; color: #4b5563; line-height: 1.6;\">\n                                A automação tentou executar a consulta no ERP/Oracle, mas encontrou um erro técnico. O processo foi interrompido por segurança para evitar inconsistências.\n                            </p>\n                            <div style=\"margin: 25px 0; background-color: #fef2f2; border-left: 5px solid #dc2626; border-radius: 8px; padding: 20px;\">\n                                <strong style=\"color: #991b1b; display: block; margin-bottom: 8px;\">LOG DO ERRO TÉCNICO:</strong>\n                                <div style=\"font-family: monospace; font-size: 13px; color: #111827; background: #ffffff; padding: 12px; border: 1px solid #fecaca; border-radius: 4px; word-break: break-word;\">\n                                    {{ $json.error?.message || $json.message || 'Erro não identificado na execução da query no Oracle.' }}\n                                </div>\n                            </div>\n                        </td>\n                    </tr>\n                </table>\n            </td>\n        </tr>\n    </table>\n</body>\n</html>",
+        "additionalFields": {
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        2176,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "Alerta Falha Conexão Oracle",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "Alerta disparado na saída de erro do nó Oracle caso o banco esteja inacessível ou ocorra falha na query."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "00000000-0000-4000-8002-000000000002",
+              "leftValue": "={{ $json.rows }}",
+              "rightValue": "",
+              "operator": {
+                "type": "array",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2384,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "Validar Registros Encontrados",
+      "notes": "Verifica se a query retornou registros. Se positivo, segue para consolidação. Se vazio, envia informativo 'Sem Movimento'."
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Definir Parâmetros Globais').first().json.EMAIL_TESTE_OVERRIDE || $('Definir Parâmetros Globais').first().json.EMAILS_DESTINATARIOS }}",
+        "subject": "=ℹ️ Informativo: Nenhuma Movimentação de Desfazimento - {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}",
+        "bodyContent": "=<!DOCTYPE html>\n<html lang=\"pt-br\">\n<head>\n    <meta charset=\"UTF-8\">\n    <title>Informativo: Sem Movimento</title>\n</head>\n<body style=\"margin: 0; padding: 0; background-color: #f1f5f9; font-family: 'Inter', Helvetica, Arial, sans-serif;\">\n    <table width=\"100%\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #f1f5f9; padding: 40px 0;\">\n        <tr>\n            <td align=\"center\">\n                <table width=\"600\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1);\">\n                    <tr>\n                        <td align=\"center\" bgcolor=\"#0f172a\" style=\"background: linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%); padding: 40px 0;\">\n                            <img src=\"{{ $env.COMPANY_LOGO_URL }}\" alt=\"Logo Corporativo\" width=\"180\" style=\"display: block; border: 0;\">\n                        </td>\n                    </tr>\n                    <tr>\n                        <td style=\"padding: 40px;\">\n                            <h1 style=\"text-align: center; margin: 0; font-size: 24px; color: #1f2937;\">\n                                Informativo Semanal<br><span style=\"color: #2563eb;\">Sem Movimentação no Período</span>\n                            </h1>\n                            <p style=\"text-align: center; margin-top: 15px; font-size: 15px; color: #4b5563; line-height: 1.6;\">\n                                Informamos que a rotina de extração automática de termos de desfazimento foi executada hoje, <strong>{{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}</strong>, mas não foram identificados novos registros para processamento.\n                            </p>\n                            <div style=\"margin: 25px 0; background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 5px solid #2563eb; border-radius: 8px; padding: 25px;\">\n                                <table width=\"100%\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\">\n                                    <tr>\n                                        <td width=\"50%\" style=\"padding-right: 10px;\">\n                                            <span style=\"font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: 700; display: block; margin-bottom: 5px;\">Registros Encontrados</span>\n                                            <div style=\"font-family: monospace; font-size: 15px; font-weight: 700; color: #111827; background: #ffffff; padding: 10px; border: 1px solid #d1d5db; border-radius: 4px; text-align: center;\">0 Registros</div>\n                                        </td>\n                                        <td width=\"50%\" style=\"padding-left: 10px;\">\n                                            <span style=\"font-size: 11px; text-transform: uppercase; color: #6b7280; font-weight: 700; display: block; margin-bottom: 5px;\">Ação Necessária</span>\n                                            <div style=\"font-family: monospace; font-size: 15px; font-weight: 700; color: #111827; background: #ffffff; padding: 10px; border: 1px solid #d1d5db; border-radius: 4px; text-align: center;\">Nenhuma</div>\n                                        </td>\n                                    </tr>\n                                </table>\n                            </div>\n                        </td>\n                    </tr>\n                    <tr>\n                        <td align=\"center\" bgcolor=\"#0f172a\" style=\"padding: 25px 30px;\">\n                            <p style=\"color: #9ca3af; font-size: 12px; margin: 0;\">© {{ $now.setZone('America/Sao_Paulo').year }} {{ $env.COMPANY_NAME || 'Organização' }}.</p>\n                        </td>\n                    </tr>\n                </table>\n            </td>\n        </tr>\n    </table>\n</body>\n</html>",
+        "additionalFields": {
+          "bccRecipients": "={{ $('Definir Parâmetros Globais').first().json.EMAIL_TESTE_OVERRIDE ? '' : $('Definir Parâmetros Globais').first().json.EMAILS_BCC }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "Notificar Extração Vazia",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "Comunicação executiva informando encerramento normal sem registros no período (Sem Movimento)."
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nif (!items || items.length === 0 || !items[0].json.rows) {\n  return []; \n}\n\nconst rows = items[0].json.rows;\nconst groupedData = {};\nlet totalLinhasBrutas = rows.length;\nconst filiaisSet = new Set();\nlet somaTotalDesfazimento = 0;\n\nfor (const row of rows) {\n  const termo = row.COD_DESFAZIMENTO;\n\n  if (!groupedData[termo]) {\n    groupedData[termo] = {\n      cliente: (row.CLIENTE || '').toString().trim(),\n      termo: row.COD_DESFAZIMENTO,\n      nfs: [], \n      filial: (row.EMPRESA || row.COD_EMPRESA || '').toString().trim(),\n      data: row.DT_EMISSAO,\n      valorTotal: Number(row.TOTAL_DESFAZIMENTO) || 0\n    };\n    if (row.TOTAL_DESFAZIMENTO) {\n      somaTotalDesfazimento += Number(row.TOTAL_DESFAZIMENTO) || 0;\n    }\n  }\n\n  if (row.COD_EMPRESA || row.EMPRESA) {\n    filiaisSet.add(row.EMPRESA || row.COD_EMPRESA);\n  }\n\n  const nf = row.NF_NUMERO;\n  if (nf && !groupedData[termo].nfs.includes(nf)) {\n    groupedData[termo].nfs.push(nf);\n  }\n}\n\n// Formatação segura de data (imune ao bug de timezone UTC do Node.js)\nfunction formatarDataBR(dataVal) {\n  if (!dataVal) return '';\n  if (typeof dataVal === 'string') {\n    const match = dataVal.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);\n    if (match) {\n      return `${match[3]}/${match[2]}/${match[1]}`;\n    }\n  }\n  try {\n    const d = new Date(dataVal);\n    if (!isNaN(d.getTime())) {\n      return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });\n    }\n  } catch (e) {}\n  return String(dataVal);\n}\n\n// Transformando no formato \"Array de Arrays\" exigido pelo Microsoft Graph Excel API\nconst valoresParaExcel = Object.values(groupedData).map(group => {\n  return [\n    group.cliente,\n    group.termo,\n    group.nfs.join(', '),\n    group.filial,\n    formatarDataBR(group.data)\n  ];\n});\n\nreturn [{\n  json: {\n    totalTermos: Object.keys(groupedData).length,\n    totalLinhasBrutas: totalLinhasBrutas,\n    totalFiliais: filiaisSet.size,\n    somaValorDesfazimento: somaTotalDesfazimento.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),\n    dataProcessamentoFormatada: new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),\n    payloadExcel: {\n      \"values\": valoresParaExcel\n    }\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2848,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "Processar e Deduplicar O(N)",
+      "notes": "Processamento O(N) em memória RAM: Agrupa múltiplas notas fiscais por termo, normaliza datas sem shift UTC e calcula KPIs consolidados."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Definir Parâmetros Globais').first().json.GRAPH_DRIVE_ID }}/items/{{ $('Definir Parâmetros Globais').first().json.GRAPH_ITEM_ID }}/workbook/tables/{{ $('Definir Parâmetros Globais').first().json.EXCEL_TABLE_NAME }}/dataBodyRange/delete",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "microsoftExcelOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"shift\": \"Up\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3088,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "Limpar Tabela Desfazimento Graph",
+      "credentials": {
+        "microsoftExcelOAuth2Api": {
+          "name": "Microsoft_Excel_OAuth2"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "notes": "Higiene da tabela: limpa as linhas antigas da planilha. Tratamento de continueRegularOutput absorve com segurança erro de tabela já vazia retornado pelo Graph."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('Definir Parâmetros Globais').first().json.GRAPH_DRIVE_ID }}/items/{{ $('Definir Parâmetros Globais').first().json.GRAPH_ITEM_ID }}/workbook/tables/{{ $('Definir Parâmetros Globais').first().json.EXCEL_TABLE_NAME }}/rows",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Processar e Deduplicar O(N)').item.json.payloadExcel }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3296,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "Inserir Linhas Batch Graph",
+      "credentials": {
+        "oAuth2Api": {
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "Gravação em lote via Microsoft Graph API. Insere todas as linhas tratadas na tabela Excel em uma única requisição HTTP."
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('Definir Parâmetros Globais').first().json.EMAIL_TESTE_OVERRIDE || $('Definir Parâmetros Globais').first().json.EMAILS_DESTINATARIOS }}",
+        "subject": "=✅ Relatório de Desfazimentos Atualizado - {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy') }}",
+        "bodyContent": "=<!DOCTYPE html>\n<html lang=\"pt-br\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n    <meta name=\"x-apple-disable-message-reformatting\">\n    <title>Relatório de Desfazimentos</title>\n    <link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@500;700&display=swap\" rel=\"stylesheet\">\n    <style>\n        body, table, td, a { -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%; }\n        table, td { mso-table-lspace: 0pt; mso-table-rspace: 0pt; }\n        img { -ms-interpolation-mode: bicubic; border: 0; height: auto; line-height: 100%; outline: none; text-decoration: none; display: block; }\n        table { border-collapse: collapse !important; }\n        body { height: 100% !important; margin: 0 !important; padding: 0 !important; width: 100% !important; font-family: 'Inter', Helvetica, Arial, sans-serif; background-color: #f1f5f9; color: #1f2937; }\n        .btn-primary:hover { background-color: #1d4ed8 !important; }\n        @media screen and (max-width: 600px) {\n            .main-container { width: 100% !important; max-width: 100% !important; }\n            .mobile-p { padding-left: 20px !important; padding-right: 20px !important; }\n            h1 { font-size: 24px !important; }\n            .stack-mobile { display: block !important; width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; margin-bottom: 15px !important; }\n            .mobile-pad-top { padding-top: 15px !important; padding-left: 0 !important; }\n            .wrapper { padding-top: 10px !important; }\n        }\n    </style>\n</head>\n<body style=\"margin: 0; padding: 0; background-color: #f1f5f9;\">\n    <table class=\"wrapper\" role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"background-color: #f1f5f9; table-layout: fixed;\">\n        <tr>\n            <td align=\"center\" style=\"padding-top: 40px; padding-bottom: 40px;\">\n                \n                <table class=\"main-container\" role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 15px 35px rgba(0, 0, 0, 0.1); margin: 0 auto; border-collapse: separate !important;\">\n                    <tr>\n                        <td align=\"center\" bgcolor=\"#0f172a\" style=\"background-color: #0f172a; background-image: linear-gradient(180deg, #0f172a 0%, #1e3a8a 100%); padding: 45px 0 45px 0; border-radius: 12px 12px 0 0;\">\n                            <img src=\"{{ $env.COMPANY_LOGO_URL }}\" alt=\"Logo Corporativo\" width=\"180\" style=\"display: block; border: 0; color: #ffffff;\">\n                        </td>\n                    </tr>\n                    <tr>\n                        <td class=\"mobile-p\" style=\"padding: 45px; background-color: #ffffff; vertical-align: top;\">\n                            <h1 style=\"text-align: center; margin: 0; font-family: 'Poppins', sans-serif; font-size: 26px; line-height: 1.3; color: #1f2937;\">\n                                Relatório Quinzenal<br><span style=\"color: #2563eb;\">Termos de Desfazimento</span>\n                            </h1>\n                            <p style=\"text-align: center; margin: 15px 0 0 0; font-family: 'Inter', sans-serif; font-size: 16px; color: #4b5563; line-height: 1.6;\">\n                                A extração automatizada referente aos últimos 15 dias foi concluída. O arquivo físico encontra-se anexado a este e-mail para download imediato.\n                            </p>\n                            <div style=\"margin-top: 30px; margin-bottom: 10px;\">\n                                <table width=\"100%\" role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" style=\"background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 5px solid #2563eb; border-radius: 8px;\">\n                                    <tr>\n                                        <td style=\"padding: 30px;\">\n                                            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"border-bottom: 1px solid #e5e7eb;\">\n                                                <tr>\n                                                    <td valign=\"middle\" width=\"30\" style=\"padding-bottom: 20px;\"><span style=\"font-size: 20px;\">📊</span></td>\n                                                    <td valign=\"middle\" style=\"padding-bottom: 20px;\"><span style=\"font-family: 'Poppins', sans-serif; font-weight: 700; color: #0f172a; font-size: 14px; letter-spacing: 0.5px;\">RESUMO DA EXECUÇÃO</span></td>\n                                                </tr>\n                                            </table>\n                                            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                                                <tr><td height=\"20\" style=\"font-size:0; line-height:0;\">&nbsp;</td></tr>\n                                                <tr>\n                                                    <td class=\"stack-mobile\" valign=\"top\" width=\"50%\" style=\"padding-right: 10px;\">\n                                                        <span style=\"font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #6b7280; font-weight: 700; display: block; margin-bottom: 5px; font-family: 'Inter', sans-serif;\">Total de Termos</span>\n                                                        <div style=\"font-family: 'Courier New', monospace; font-size: 16px; color: #111827; font-weight: 700; background: #ffffff; padding: 10px; border: 1px solid #d1d5db; border-radius: 4px; text-align: center;\">\n                                                            {{ $('Processar e Deduplicar O(N)').item.json.totalTermos }}\n                                                        </div>\n                                                    </td>\n                                                    <td class=\"stack-mobile mobile-pad-top\" valign=\"top\" width=\"50%\" style=\"padding-left: 10px;\">\n                                                        <span style=\"font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #6b7280; font-weight: 700; display: block; margin-bottom: 5px; font-family: 'Inter', sans-serif;\">Processamento</span>\n                                                        <div style=\"font-family: 'Courier New', monospace; font-size: 16px; color: #111827; font-weight: 700; background: #ffffff; padding: 10px; border: 1px solid #d1d5db; border-radius: 4px; text-align: center;\">\n                                                            {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM HH:mm') }}\n                                                        </div>\n                                                    </td>\n                                                </tr>\n                                            </table>\n                                        </td>\n                                    </tr>\n                                </table>\n                            </div>\n                            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                                <tr>\n                                    <td align=\"center\" style=\"padding: 30px 0 10px 0;\">\n                                        <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\">\n                                            <tr>\n                                                <td align=\"center\" bgcolor=\"#2563eb\" style=\"border-radius: 6px;\">\n                                                    <a href=\"{{ $('Definir Parâmetros Globais').first().json.SHAREPOINT_PORTAL_URL }}\" class=\"btn-primary\" style=\"font-family: 'Poppins', sans-serif; font-size: 16px; font-weight: 700; color: #ffffff; text-decoration: none; padding: 15px 30px; border-radius: 6px; background-color: #2563eb; display: inline-block;\">\n                                                        Acessar no Portal\n                                                    </a>\n                                                </td>\n                                            </tr>\n                                        </table>\n                                        <p style=\"font-size: 13px; margin-top: 12px; color: #6b7280; font-family: 'Inter', sans-serif;\">O arquivo também está disponível offline no anexo deste e-mail.</p>\n                                    </td>\n                                </tr>\n                            </table>\n                            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\">\n                                <tr><td style=\"border-top: 1px solid #f3f4f6; padding-bottom: 25px;\"></td></tr>\n                            </table>\n                            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\" width=\"100%\" style=\"background-color: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; margin-top: 15px;\">\n                                <tr>\n                                    <td style=\"padding: 15px; text-align: center;\">\n                                        <p style=\"font-size: 13px; color: #475569; margin: 0; font-family: 'Inter', sans-serif;\">\n                                            Dificuldades com o acesso? \n                                            <a href=\"{{ $env.SUPPORT_PORTAL_URL }}\" style=\"color: #2563eb; font-weight: 700; text-decoration: none;\">Contate o TI</a>\n                                        </p>\n                                    </td>\n                                </tr>\n                            </table>\n                        </td>\n                    </tr>\n                    <tr>\n                        <td align=\"center\" bgcolor=\"#0f172a\" style=\"background-color: #0f172a; padding: 35px 30px; border-radius: 0 0 12px 12px;\">\n                            <p style=\"color: #9ca3af; font-size: 12px; margin: 0; margin-bottom: 15px; line-height: 1.5; font-family: 'Inter', sans-serif;\">© {{ $now.setZone('America/Sao_Paulo').year }} {{ $env.COMPANY_NAME || 'Organização' }}.</p>\n                            <table role=\"presentation\" border=\"0\" cellpadding=\"0\" cellspacing=\"0\">\n                                <tr>\n                                    <td style=\"padding: 0 10px;\"><a href=\"{{ $env.COMPANY_SITE_URL }}\" style=\"color: #d1d5db; text-decoration: none; font-size: 12px; font-weight: 500; font-family: 'Inter', sans-serif;\">Site Oficial</a></td>\n                                    <td style=\"color: #4b5563;\">|</td>\n                                    <td style=\"padding: 0 10px;\"><a href=\"{{ $env.COMPANY_INTRANET_URL }}\" style=\"color: #d1d5db; text-decoration: none; font-size: 12px; font-weight: 500; font-family: 'Inter', sans-serif;\">Intranet</a></td>\n                                </tr>\n                            </table>\n                            <p style=\"color: #4b5563; font-size: 11px; margin: 0; margin-top: 20px; font-family: 'Inter', sans-serif;\">Esta é uma mensagem automática de controle. Por favor, não responda.</p>\n                        </td>\n                    </tr>\n                </table>\n                \n                <div style=\"height: 40px;\">&nbsp;</div>\n            </td>\n        </tr>\n    </table>\n</body>\n</html>",
+        "additionalFields": {
+          "bccRecipients": "={{ $('Definir Parâmetros Globais').first().json.EMAIL_TESTE_OVERRIDE ? '' : $('Definir Parâmetros Globais').first().json.EMAILS_BCC }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        3504,
+        2032
+      ],
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "Disparar E-mail Sucesso Outlook",
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "Entrega executiva: envia e-mail HTML com resumo gerencial, total de termos e link parametrizado para a planilha no SharePoint."
+    }
+  ],
+  "connections": {
+    "Agendamento Semanal": {
+      "main": [
+        [
+          {
+            "node": "Definir Parâmetros Globais",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Definir Parâmetros Globais": {
+      "main": [
+        [
+          {
+            "node": "Checar Tabela Excel Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Tabela Excel Graph": {
+      "main": [
+        [
+          {
+            "node": "Tabela Excel Acessível?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerta Falha Pre-flight Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tabela Excel Acessível?": {
+      "main": [
+        [
+          {
+            "node": "Extrair Termos Desfazimento Oracle",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerta Falha Pre-flight Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alerta Falha Pre-flight Graph": {
+      "main": [
+        [
+          {
+            "node": "Subfluxo Observabilidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Termos Desfazimento Oracle": {
+      "main": [
+        [
+          {
+            "node": "Validar Registros Encontrados",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alerta Falha Conexão Oracle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alerta Falha Conexão Oracle": {
+      "main": [
+        [
+          {
+            "node": "Subfluxo Observabilidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Registros Encontrados": {
+      "main": [
+        [
+          {
+            "node": "Processar e Deduplicar O(N)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notificar Extração Vazia",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notificar Extração Vazia": {
+      "main": [
+        [
+          {
+            "node": "Subfluxo Observabilidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar e Deduplicar O(N)": {
+      "main": [
+        [
+          {
+            "node": "Limpar Tabela Desfazimento Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limpar Tabela Desfazimento Graph": {
+      "main": [
+        [
+          {
+            "node": "Inserir Linhas Batch Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Inserir Linhas Batch Graph": {
+      "main": [
+        [
+          {
+            "node": "Disparar E-mail Sucesso Outlook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Disparar E-mail Sucesso Outlook": {
+      "main": [
+        [
+          {
+            "node": "Subfluxo Observabilidade",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "staticData": null,
+  "pinData": {},
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
