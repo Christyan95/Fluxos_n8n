@@ -1,0 +1,780 @@
+{
+  "name": "Sincronização SFTP",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## ⏺️ Call de Sucesso\nAcionado ao final das rotas concluídas para disparar o subfluxo de observabilidade de execuções (`{{WORKFLOW_ID_OBSERVABILITY}}`).",
+        "height": 320,
+        "width": 288,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        3744,
+        1200
+      ],
+      "typeVersion": 1,
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "{{WORKFLOW_ID_OBSERVABILITY}}",
+          "mode": "id",
+          "cachedResultName": "Observability Execution Tracker"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "PARENT_WORKFLOW_ID": "={{ $workflow.id }}",
+            "PARENT_WORKFLOW_NAME": "={{ $workflow.name }}",
+            "PARENT_EXECUTION_ID": "={{ $execution.id }}",
+            "PARENT_MODE": "={{ $execution.mode }}",
+            "PARENT_ITEM_COUNT": "={{ $input.all().length }}"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        3808,
+        1344
+      ],
+      "id": "00000000-0000-4000-8000-000000000002",
+      "name": "[OBSERVABILIDADE] Registrar Execução",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "content": "# 💳 Sincronização SFTP · Carga SharePoint & Notificação\n### Esteira de Extração SFTP, Processamento D-1 e Disponibilização em Nuvem\n\n---\n- **Propósito:** Automatizar a extração de arquivos de fechamento diário (D-1) em servidor SFTP, normalizar a nomenclatura e gravar de forma idempotente (`conflictBehavior=replace`) no SharePoint via Microsoft Graph API.\n- **Gatilho:** Agendamento diário (`Schedule Trigger`) às **07:00** com suporte a execução manual.\n- **Fail-Fast Gate:** Validação prévia de autenticação OAuth2 e existência da pasta destino via Graph API antes de trafegar binários do SFTP.\n- **Reprocessamento Retroativo:** Suporte nativo via campo `DATA_MANUAL` em `[CONFIG] Definir Parâmetros`.\n- **Tratamento Sem Movimento:** Na ausência de arquivos para a data alvo, notifica a equipe informativamente e encerra sem falsos erros.\n- **Observabilidade:** Integração assíncrona com subfluxo de telemetria (`{{WORKFLOW_ID_OBSERVABILITY}}`) e tratamento global via Error Workflow (`{{WORKFLOW_ID_ERROR_HANDLER}}`).",
+        "height": 476,
+        "width": 1956,
+        "color": 7
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        368,
+        672
+      ],
+      "id": "00000000-0000-4000-8000-000000000003",
+      "name": "Doc: Visão Geral - Sincronização SFTP"
+    },
+    {
+      "parameters": {
+        "content": "## 01 · Gatilho & Parâmetros\nInicia a rotina às 07:00 (Brasília) e carrega o dicionário central com caminhos, Drive ID e e-mails corporativos.",
+        "height": 368,
+        "width": 420,
+        "color": 6
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        368,
+        1200
+      ],
+      "id": "00000000-0000-4000-8000-000000000004",
+      "name": "Card: Fase 01 - Gatilho & Parâmetros"
+    },
+    {
+      "parameters": {
+        "content": "## 02 · Fail-Fast Gate SharePoint\nValida previamente o token OAuth2 e a existência da pasta de destino no Microsoft Graph antes de baixar o arquivo.",
+        "height": 368,
+        "width": 632,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        816,
+        1200
+      ],
+      "id": "00000000-0000-4000-8000-000000000005",
+      "name": "Card: Fase 02 - Pre-Flight Gate"
+    },
+    {
+      "parameters": {
+        "content": "## 03 · Varredura & Filtragem SFTP\nLista o diretório `/uploads`, aplica o filtro D-1 com suporte a `DATA_MANUAL` e desvia para aviso se não houver arquivo.",
+        "height": 368,
+        "width": 848,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1472,
+        1200
+      ],
+      "id": "00000000-0000-4000-8000-000000000006",
+      "name": "Card: Fase 03 - Varredura & Filtragem SFTP"
+    },
+    {
+      "parameters": {
+        "content": "## 04 · Download & Metadados\nPadroniza a nomenclatura técnica com a data de competência D-1 e baixa o binário em memória para envio.",
+        "height": 368,
+        "width": 428,
+        "color": 2
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2352,
+        1200
+      ],
+      "id": "00000000-0000-4000-8000-000000000007",
+      "name": "Card: Fase 04 - Download & Metadados"
+    },
+    {
+      "parameters": {
+        "content": "## 05 · Carga no SharePoint & Consolidação\nUpload serializado (`batchSize: 1`, anti-409 eTag) no diretório de destino e consolidação de múltiplos itens em lote único.",
+        "height": 368,
+        "width": 436,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2800,
+        1200
+      ],
+      "id": "00000000-0000-4000-8000-000000000008",
+      "name": "Card: Fase 05 - Carga SharePoint"
+    },
+    {
+      "parameters": {
+        "content": "## 06 · Notificação\nDispara notificação consolidada listando todos os arquivos processados no lote.",
+        "height": 368,
+        "width": 224,
+        "color": 3
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3264,
+        1200
+      ],
+      "id": "00000000-0000-4000-8000-000000000009",
+      "name": "Card: Fase 06 - Notificação & Telemetria"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 7 * * *"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        432,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000010",
+      "name": "[GATILHO] Agendamento 07h",
+      "notesInFlow": true,
+      "notes": "Disparo diário automático às 07:00 (Fuso Brasília)."
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "SFTP_BASE_PATH",
+              "value": "={{ $env.SFTP_SOURCE_PATH || '/uploads' }}"
+            },
+            {
+              "name": "DRIVE_ID",
+              "value": "={{ $env.SHAREPOINT_DRIVE_ID }}"
+            },
+            {
+              "name": "SHAREPOINT_FOLDER",
+              "value": "={{ $env.SHAREPOINT_TARGET_FOLDER || '/Integrations/DailySync' }}"
+            },
+            {
+              "name": "SHAREPOINT_WEB_URL",
+              "value": "={{ $env.SHAREPOINT_FOLDER_WEB_URL }}"
+            },
+            {
+              "name": "INTRANET_URL",
+              "value": "={{ $env.PORTAL_BASE_URL }}"
+            },
+            {
+              "name": "EMAIL_RECIPIENTS",
+              "value": "={{ $env.NOTIFY_TO_EMAILS }}"
+            },
+            {
+              "name": "EMAIL_SENDER",
+              "value": "={{ $env.NOTIFY_FROM_EMAIL }}"
+            },
+            {
+              "name": "TIMEZONE",
+              "value": "={{ $env.WORKFLOW_TIMEZONE || 'America/Sao_Paulo' }}"
+            },
+            {
+              "name": "EMAIL_BCC",
+              "value": "={{ $env.NOTIFY_BCC_EMAILS }}"
+            },
+            {
+              "name": "FILE_PREFIX",
+              "value": "={{ $env.OUTPUT_FILE_PREFIX || 'DAILY_SYNC_' }}"
+            },
+            {
+              "name": "DATA_MANUAL",
+              "value": ""
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000011",
+      "name": "[CONFIG] Definir Parâmetros",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        640,
+        1392
+      ],
+      "notesInFlow": true,
+      "notes": "Dicionário central ($env): caminhos, e-mails, prefixo e campo DATA_MANUAL (vazio = D-1 automático; ex: '21/10/2026')."
+    },
+    {
+      "parameters": {
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('[CONFIG] Definir Parâmetros').first().json.DRIVE_ID }}/root:{{ encodeURI($('[CONFIG] Definir Parâmetros').first().json.SHAREPOINT_FOLDER) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000012",
+      "name": "[GATE] Testar Acesso SharePoint",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "Pre-flight: testa credencial Graph e existência da pasta destino."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sp-access-check",
+              "leftValue": "={{ ($json.statusCode >= 200 && $json.statusCode < 300) || Boolean($json.id && !$json.error) }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1088,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000013",
+      "name": "[GATE] Repositório Acessível?",
+      "notesInFlow": true,
+      "notes": "Roteia: Prossegue se HTTP 200; Aborta em erro se indisponível."
+    },
+    {
+      "parameters": {
+        "errorMessage": "=\"[FAIL-FAST] Falha ao acessar repositório SharePoint de destino. Status Graph API: \" + ($json.statusCode || \"Erro\") + \". Verifique permissões da credencial OAuth2 e se a pasta \" + $('[CONFIG] Definir Parâmetros').first().json.SHAREPOINT_FOLDER + \" existe.\""
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1296,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000014",
+      "name": "[ERRO] SharePoint Inacessível",
+      "notesInFlow": true,
+      "notes": "Interrompe a execução antes de processar SFTP."
+    },
+    {
+      "parameters": {
+        "protocol": "sftp",
+        "operation": "list",
+        "path": "={{ $('[CONFIG] Definir Parâmetros').first().json.SFTP_BASE_PATH }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.ftp",
+      "typeVersion": 1,
+      "position": [
+        1536,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000015",
+      "name": "[SFTP] Listar Arquivos Uploads",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 4000,
+      "notesInFlow": true,
+      "credentials": {
+        "sftp": {
+          "name": "SFTP_Source_Server"
+        }
+      },
+      "notes": "Conecta via SFTP seguro e lista todo o diretório /uploads."
+    },
+    {
+      "parameters": {
+        "jsCode": "// =========================================================================\n// MOTOR DE FILTRAGEM E SELEÇÃO DE ARQUIVOS D-1 (SFTP -> SHAREPOINT)\n// Suporte a D-1 automático e override via DATA_MANUAL\n// =========================================================================\n\n// 1. Obter Parâmetros Centrais do nó [CONFIG] Definir Parâmetros\nconst config = $('[CONFIG] Definir Parâmetros').first().json;\nconst timeZone = config.TIMEZONE || 'America/Sao_Paulo';\nconst basePath = config.SFTP_BASE_PATH || '/uploads';\n\n// Lê a data manual definida no nó de parâmetros (ou fallback para teste local)\n// Formatos aceitos: 'DD/MM/AAAA' (ex: '21/10/2026') ou 'AAAA-MM-DD' (ex: '2026-10-21')\nconst DATA_MANUAL = (config.DATA_MANUAL || '').trim();\n\n// 2. Determinação da Data Alvo (Referência)\nlet targetDateObj;\nlet isManualOverride = false;\n\nif (DATA_MANUAL && DATA_MANUAL !== '') {\n  isManualOverride = true;\n  const cleanDate = DATA_MANUAL.replace(/\\s+/g, '');\n  if (cleanDate.includes('/')) {\n    const parts = cleanDate.split('/');\n    if (parts[0].length === 4) {\n      // YYYY/MM/DD\n      targetDateObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);\n    } else {\n      // DD/MM/YYYY\n      targetDateObj = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), 12, 0, 0);\n    }\n  } else if (cleanDate.includes('-')) {\n    const parts = cleanDate.split('-');\n    if (parts[0].length === 4) {\n      // YYYY-MM-DD\n      targetDateObj = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]), 12, 0, 0);\n    } else {\n      // DD-MM-YYYY\n      targetDateObj = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]), 12, 0, 0);\n    }\n  } else {\n    targetDateObj = new Date(cleanDate);\n  }\n} else {\n  // Padrão D-1 no fuso de São Paulo\n  const now = new Date();\n  targetDateObj = new Date(now.getTime() - (24 * 60 * 60 * 1000));\n}\n\n// Formatação padronizada para comparação\nconst targetDateBR = targetDateObj.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' }); // DD/MM/AAAA\nconst targetDateUS = targetDateObj.toLocaleDateString('en-US', { timeZone }); // M/D/YYYY\nconst targetDateISO = targetDateObj.toLocaleDateString('en-CA', { timeZone }); // YYYY-MM-DD\nconst targetDateCompact = targetDateISO.replace(/-/g, ''); // YYYYMMDD\n\n// 3. Filtrar itens recebidos do SFTP\nconst rawFiles = items.map(i => i.json).filter(f => f && f.name && f.type !== 'd' && f.type !== 'directory');\n\nconst matchingFiles = [];\n\nfor (const file of rawFiles) {\n  if (!file.modifyTime) continue;\n\n  const fileDateObj = new Date(file.modifyTime);\n  if (isNaN(fileDateObj.getTime())) continue;\n\n  const fileDateBR = fileDateObj.toLocaleDateString('pt-BR', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric' });\n  const fileDateUS = fileDateObj.toLocaleDateString('en-US', { timeZone });\n  const fileDateISO = fileDateObj.toLocaleDateString('en-CA', { timeZone });\n\n  // Comparação de data resiliente (suporta PT-BR, US e ISO)\n  const isMatch = (fileDateBR === targetDateBR) || (fileDateUS === targetDateUS) || (fileDateISO === targetDateISO);\n\n  if (isMatch) {\n    const sizeBytes = Number(file.size) || 0;\n    let sizeFormatted = `${sizeBytes} B`;\n    if (sizeBytes >= 1024 * 1024) {\n      sizeFormatted = `${(sizeBytes / (1024 * 1024)).toFixed(2)} MB`;\n    } else if (sizeBytes >= 1024) {\n      sizeFormatted = `${(sizeBytes / 1024).toFixed(1)} KB`;\n    }\n\n    const separator = basePath.endsWith('/') ? '' : '/';\n    const filePath = basePath + separator + file.name;\n\n    matchingFiles.push({\n      ...file,\n      filePath,\n      sizeBytes,\n      sizeFormatted,\n      fileDateISO,\n      fileDateBR,\n      isManualOverride\n    });\n  }\n}\n\n// 4. Contrato de Retorno Estruturado\nif (matchingFiles.length === 0) {\n  return [{\n    json: {\n      hasFiles: false,\n      totalFiles: 0,\n      targetDateBR,\n      targetDateISO,\n      targetDateCompact,\n      isManualOverride,\n      status: 'SEM_MOVIMENTO',\n      message: `Nenhum arquivo encontrado no SFTP para a data de referência ${targetDateBR}.`\n    }\n  }];\n}\n\n// Se encontrou arquivos, retorna metadados completos\nreturn matchingFiles.map((file, index) => ({\n  json: {\n    hasFiles: true,\n    totalFiles: matchingFiles.length,\n    fileIndex: index + 1,\n    targetDateBR,\n    targetDateISO,\n    targetDateCompact,\n    isManualOverride: file.isManualOverride,\n    name: file.name,\n    filePath: file.filePath,\n    size: file.sizeFormatted,\n    sizeBytes: file.sizeBytes,\n    modifyTime: file.modifyTime,\n    status: 'ENCONTRADO'\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1744,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000016",
+      "name": "[FILTRO] Identificar Arquivo D-1",
+      "notesInFlow": true,
+      "notes": "Motor de data: lê DATA_MANUAL de [CONFIG] ou calcula D-1 automaticamente."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "check-files-exist",
+              "leftValue": "={{ $json.hasFiles }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1952,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000017",
+      "name": "[DECISÃO] Arquivo D-1 Localizado?",
+      "notesInFlow": true,
+      "notes": "True: segue para download; False: notifica sem movimento."
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('[CONFIG] Definir Parâmetros').first().json.EMAIL_RECIPIENTS }}",
+        "subject": "=SINCRONIZAÇÃO SFTP · SEM MOVIMENTO | AUTOMAÇÃO",
+        "bodyContent": "=<!DOCTYPE html>\n<html lang=\"pt-br\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <title>Sincronização SFTP | Sem Movimento D-1</title>\n    <meta name=\"x-apple-disable-message-reformatting\" />\n    <meta name=\"format-detection\" content=\"telephone=no,address=no,email=no,date=no,url=no\" />\n  </head>\n  <body style=\"margin:0;padding:0;background:#0d1117;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;\">\n    <div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">\n      Nenhum arquivo de fechamento diário encontrado para a competência {{ $json.targetDateBR }}.\n    </div>\n    <table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#0d1117;\">\n      <tr>\n        <td align=\"center\" style=\"padding:24px 16px;\">\n          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"\n                 style=\"max-width:600px;background:#161b22;border:1px solid #30363d;border-radius:12px;color:#c9d1d9;overflow:hidden;\">\n            <!-- Header Corporativo -->\n            <tr>\n              <td style=\"padding:20px 24px;border-bottom:1px solid #30363d;background:#0f141c;\">\n                <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n                  <tr>\n                    <td valign=\"middle\">\n                      <div style=\"font-size:17px;color:#f0f6fc;font-weight:700;letter-spacing:-0.2px;\">\n                        Automação <span style=\"color:#d29922;\">Engenharia de Dados</span>\n                      </div>\n                      <div style=\"margin-top:3px;font-size:12px;color:#8b949e;\">\n                        Monitoramento SFTP • Operações\n                      </div>\n                    </td>\n                    <td align=\"right\" valign=\"middle\" style=\"white-space:nowrap;\">\n                      <span style=\"display:inline-block;padding:5px 12px;border:1px solid #bb8009;border-radius:999px;font-size:11px;font-weight:600;color:#e3b341;background:#2b2210;\">\n                        ● Sem Movimento (D-1)\n                      </span>\n                    </td>\n                  </tr>\n                </table>\n              </td>\n            </tr>\n            <!-- Corpo Principal -->\n            <tr>\n              <td style=\"padding:24px 24px 12px;\">\n                <div style=\"font-size:19px;line-height:1.3;color:#e3b341;font-weight:700;\">\n                  Nenhum Arquivo D-1 Disponibilizado\n                </div>\n                <p style=\"margin:8px 0 0;font-size:14px;line-height:1.55;color:#c9d1d9;\">\n                  A rotina de varredura executou a checagem no servidor SFTP configurado para a competência de <strong>{{ $json.targetDateBR }}</strong>, contudo <strong>nenhum arquivo</strong> foi disponibilizado pela plataforma até o momento.\n                </p>\n              </td>\n            </tr>\n            <!-- Tabela Informativa -->\n            <tr>\n              <td style=\"padding:12px 24px;\">\n                <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"\n                       style=\"background:#0d1117;border:1px solid #30363d;border-radius:8px;\">\n                  <tr>\n                    <td style=\"padding:14px 16px;\">\n                      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;width:40%;padding-bottom:8px;\">Competência Pesquisada</td>\n                          <td style=\"font-size:13px;color:#f0f6fc;font-weight:600;padding-bottom:8px;\">\n                            {{ $json.targetDateBR }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Diretório Consultado</td>\n                          <td style=\"font-size:13px;color:#79c0ff;font-family:monospace;padding-bottom:8px;\">\n                            {{ $('[CONFIG] Definir Parâmetros').first().json.SFTP_BASE_PATH }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Horário da Varredura</td>\n                          <td style=\"font-size:13px;color:#c9d1d9;padding-bottom:8px;\">\n                            {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;\">Status do Sistema</td>\n                          <td style=\"font-size:13px;color:#e3b341;font-weight:600;\">\n                            Concluído sem itens (Sem falhas no pipeline)\n                          </td>\n                        </tr>\n                      </table>\n                    </td>\n                  </tr>\n                </table>\n              </td>\n            </tr>\n            <!-- Alerta Operacional -->\n            <tr>\n              <td style=\"padding:8px 24px 18px;\">\n                <div style=\"background:#1c1917;border-left:4px solid #d29922;padding:12px 14px;border-radius:4px;font-size:12px;line-height:1.5;color:#d6d3d1;\">\n                  <strong>Observação Operacional:</strong> A ausência de arquivo é comum em fins de semana, feriados ou quando não ocorrem fechamentos contábeis no sistema de origem. Caso haja necessidade de reprocessar datas retroativas, utilize o campo <code>DATA_MANUAL</code> em <code>[CONFIG] Definir Parâmetros</code>.\n                </div>\n              </td>\n            </tr>\n            <!-- CTA Secundário -->\n            <tr>\n              <td align=\"center\" style=\"padding:12px 24px 22px;\">\n                <a href=\"{{ $('[CONFIG] Definir Parâmetros').first().json.SHAREPOINT_WEB_URL }}\"\n                   target=\"_blank\"\n                   style=\"display:inline-block;padding:10px 20px;font-size:13px;font-weight:600;color:#c9d1d9;text-decoration:none;border-radius:6px;border:1px solid #30363d;background:#21262d;\">\n                  Verificar Repositório no SharePoint\n                </a>\n              </td>\n            </tr>\n            <!-- Rodapé Institucional -->\n            <tr>\n              <td style=\"padding:14px 24px;border-top:1px solid #30363d;background:#0f141c;border-radius:0 0 12px 12px;\">\n                <div style=\"font-size:11px;color:#8b949e;line-height:1.5;\">\n                  Notificação informativa da Esteira de Sincronização SFTP • Automação Corporativa<br/>\n                  Em caso de dúvidas ou divergências, acione o canal de suporte técnico.\n                </div>\n              </td>\n            </tr>\n          </table>\n        </td>\n      </tr>\n    </table>\n  </body>\n</html>",
+        "additionalFields": {
+          "bccRecipients": "={{ $('[CONFIG] Definir Parâmetros').first().json.EMAIL_BCC }}",
+          "from": "={{ $('[CONFIG] Definir Parâmetros').first().json.EMAIL_SENDER }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000018",
+      "name": "[EMAIL] Notificar Sem Movimento",
+      "notesInFlow": true,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "Alerta informativo amigável: nenhum arquivo gerado na data."
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "destFileName",
+              "value": "={{ ($('[CONFIG] Definir Parâmetros').first().json.FILE_PREFIX || 'DAILY_SYNC_') + $json.targetDateCompact + '_' + $json.fileIndex + '.txt' }}"
+            },
+            {
+              "name": "destFolder",
+              "value": "={{ $('[CONFIG] Definir Parâmetros').first().json.SHAREPOINT_FOLDER }}"
+            },
+            {
+              "name": "refDateBR",
+              "value": "={{ $json.targetDateBR }}"
+            },
+            {
+              "name": "refDateISO",
+              "value": "={{ $json.targetDateISO }}"
+            },
+            {
+              "name": "originalFileName",
+              "value": "={{ $json.name }}"
+            },
+            {
+              "name": "filePath",
+              "value": "={{ $json.filePath }}"
+            },
+            {
+              "name": "fileSize",
+              "value": "={{ $json.size }}"
+            },
+            {
+              "name": "processedAt",
+              "value": "={{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm:ss') }}"
+            }
+          ],
+          "number": [
+            {
+              "name": "fileSizeBytes",
+              "value": "={{ $json.sizeBytes }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "00000000-0000-4000-8000-000000000019",
+      "name": "[METADADOS] Padronizar Nomenclatura",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 2,
+      "position": [
+        2416,
+        1392
+      ],
+      "notesInFlow": true,
+      "notes": "Gera {FILE_PREFIX}{yyyyMMdd}_{x}.txt com data D-1 real."
+    },
+    {
+      "parameters": {
+        "protocol": "sftp",
+        "path": "={{ $json.filePath }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.ftp",
+      "typeVersion": 1,
+      "position": [
+        2624,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000020",
+      "name": "[SFTP] Baixar Arquivo D-1",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "notesInFlow": true,
+      "credentials": {
+        "sftp": {
+          "name": "SFTP_Source_Server"
+        }
+      },
+      "notes": "Baixa o binário do arquivo alvo usando o filePath isolado."
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://graph.microsoft.com/v1.0/drives/{{ $('[CONFIG] Definir Parâmetros').first().json.DRIVE_ID }}/root:{{ encodeURI(($json.destFolder || $('[METADADOS] Padronizar Nomenclatura').item.json.destFolder).trim().replace(/\\/$/, '') + '/' + ($json.destFileName || $('[METADADOS] Padronizar Nomenclatura').item.json.destFileName)) }}:/content?@microsoft.graph.conflictBehavior=replace",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "oAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "text/plain"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "binaryData",
+        "inputDataFieldName": "data",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2864,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000021",
+      "name": "[SHAREPOINT] Upload Arquivo D-1",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notesInFlow": true,
+      "credentials": {
+        "oAuth2Api": {
+          "name": "Microsoft_Graph_OAuth2"
+        }
+      },
+      "notes": "Upload serializado (1 por vez / 2s) com nome individual por item (anti-409 eTag)."
+    },
+    {
+      "parameters": {
+        "jsCode": "// =========================================================================\n// CONSOLIDADOR DE LOTES ENVIADOS AO SHAREPOINT\n// Agrega 1 ou N arquivos em um único payload para disparo de e-mail único\n// =========================================================================\n\nconst metaItems = $('[METADADOS] Padronizar Nomenclatura').all().map(i => i.json);\nconst uploadResponses = $input.all().map(i => i.json);\n\nconst totalArquivos = metaItems.length;\nconst refDateBR = metaItems[0]?.refDateBR || '';\nconst processedAt = metaItems[0]?.processedAt || '';\n\nlet totalBytes = 0;\nconst destFilesList = [];\nconst origFilesList = [];\n\nfor (let i = 0; i < metaItems.length; i++) {\n  const meta = metaItems[i];\n  const up = uploadResponses[i] || {};\n  const bytes = Number(meta.fileSizeBytes || up.size || 0);\n  totalBytes += bytes;\n\n  destFilesList.push(totalArquivos > 1 ? `${meta.destFileName} (${meta.fileSize})` : meta.destFileName);\n  origFilesList.push(meta.originalFileName);\n}\n\nlet totalSizeFormatted = `${totalBytes} B`;\nif (totalBytes >= 1024 * 1024) {\n  totalSizeFormatted = `${(totalBytes / (1024 * 1024)).toFixed(2)} MB`;\n} else if (totalBytes >= 1024) {\n  totalSizeFormatted = `${(totalBytes / 1024).toFixed(1)} KB`;\n}\n\nreturn [{\n  json: {\n    totalArquivos,\n    refDateBR,\n    processedAt,\n    destFileNameSummary: destFilesList.join('<br/>'),\n    originalFileNameSummary: origFilesList.join('<br/>'),\n    fileSizeSummary: totalArquivos > 1 ? `${totalSizeFormatted} (${totalArquivos} arquivos)` : (metaItems[0]?.fileSize || totalSizeFormatted),\n    status: 'SUCESSO_CONSOLIDADO'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3072,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000022",
+      "name": "[CONSOLIDAÇÃO] Agrupar Arquivos Enviados",
+      "notesInFlow": true,
+      "notes": "Unifica 1 ou N arquivos enviados em um único item para disparar apenas 1 e-mail."
+    },
+    {
+      "parameters": {
+        "toRecipients": "={{ $('[CONFIG] Definir Parâmetros').first().json.EMAIL_RECIPIENTS }}",
+        "subject": "=SINCRONIZAÇÃO SFTP · NOVO ARQUIVO | AUTOMAÇÃO",
+        "bodyContent": "=<!DOCTYPE html>\n<html lang=\"pt-br\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <title>Sincronização SFTP | Arquivo D-1 Disponibilizado</title>\n    <meta name=\"x-apple-disable-message-reformatting\" />\n    <meta name=\"format-detection\" content=\"telephone=no,address=no,email=no,date=no,url=no\" />\n  </head>\n  <body style=\"margin:0;padding:0;background:#0d1117;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;\">\n    <div style=\"display:none;max-height:0;overflow:hidden;opacity:0;\">\n      Arquivo(s) de sincronização SFTP (D-1: {{ $json.refDateBR }}) disponibilizado(s) no SharePoint ({{ $json.totalArquivos }} arquivo(s)).\n    </div>\n    <table role=\"presentation\" width=\"100%\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\" style=\"background:#0d1117;\">\n      <tr>\n        <td align=\"center\" style=\"padding:24px 16px;\">\n          <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"\n                 style=\"max-width:600px;background:#161b22;border:1px solid #30363d;border-radius:12px;color:#c9d1d9;overflow:hidden;\">\n            <!-- Header Corporativo -->\n            <tr>\n              <td style=\"padding:20px 24px;border-bottom:1px solid #30363d;background:#0f141c;\">\n                <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n                  <tr>\n                    <td valign=\"middle\">\n                      <div style=\"font-size:17px;color:#f0f6fc;font-weight:700;letter-spacing:-0.2px;\">\n                        Automação <span style=\"color:#2da44e;\">Engenharia de Dados</span>\n                      </div>\n                      <div style=\"margin-top:3px;font-size:12px;color:#8b949e;\">\n                        Esteira SFTP → SharePoint • Operações\n                      </div>\n                    </td>\n                    <td align=\"right\" valign=\"middle\" style=\"white-space:nowrap;\">\n                      <span style=\"display:inline-block;padding:5px 12px;border:1px solid #238636;border-radius:999px;font-size:11px;font-weight:600;color:#3fb950;background:#04260f;\">\n                        ● Concluído ({{ $json.totalArquivos }} Arq.)\n                      </span>\n                    </td>\n                  </tr>\n                </table>\n              </td>\n            </tr>\n            <!-- Corpo Principal -->\n            <tr>\n              <td style=\"padding:24px 24px 12px;\">\n                <div style=\"font-size:19px;line-height:1.3;color:#3fb950;font-weight:700;\">\n                  Arquivo(s) D-1 Disponibilizado(s) no SharePoint\n                </div>\n                <p style=\"margin:8px 0 0;font-size:14px;line-height:1.55;color:#c9d1d9;\">\n                  A rotina automática realizou com êxito a extração via SFTP, a padronização de nomenclatura técnica e a entrega idempotente no repositório corporativo do <strong>SharePoint</strong>.\n                </p>\n              </td>\n            </tr>\n            <!-- Tabela de Auditoria e Metadados -->\n            <tr>\n              <td style=\"padding:12px 24px;\">\n                <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\"\n                       style=\"background:#0d1117;border:1px solid #30363d;border-radius:8px;\">\n                  <tr>\n                    <td style=\"padding:14px 16px;\">\n                      <table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\">\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;width:40%;padding-bottom:8px;\">Competência (D-1)</td>\n                          <td style=\"font-size:13px;color:#f0f6fc;font-weight:600;padding-bottom:8px;\">\n                            {{ $json.refDateBR }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Quantidade Processada</td>\n                          <td style=\"font-size:13px;color:#3fb950;font-weight:600;padding-bottom:8px;\">\n                            {{ $json.totalArquivos }} arquivo(s)\n                          </td>\n                        </tr>\n                        <tr>\n                          <td valign=\"top\" style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Arquivo(s) Gerado(s)</td>\n                          <td style=\"font-size:13px;color:#79c0ff;font-family:monospace;padding-bottom:8px;line-height:1.5;\">\n                            {{ $json.destFileNameSummary }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td valign=\"top\" style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Arquivo(s) Original(is) SFTP</td>\n                          <td style=\"font-size:13px;color:#c9d1d9;font-family:monospace;padding-bottom:8px;line-height:1.5;\">\n                            {{ $json.originalFileNameSummary }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Volume / Tamanho Total</td>\n                          <td style=\"font-size:13px;color:#f0f6fc;padding-bottom:8px;\">\n                            {{ $json.fileSizeSummary }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;padding-bottom:8px;\">Horário de Execução</td>\n                          <td style=\"font-size:13px;color:#c9d1d9;padding-bottom:8px;\">\n                            {{ $json.processedAt }}\n                          </td>\n                        </tr>\n                        <tr>\n                          <td style=\"font-size:12px;color:#8b949e;\">Política de Gravação</td>\n                          <td style=\"font-size:13px;color:#3fb950;font-weight:600;\">\n                            Serializada & Idempotente (conflictBehavior=replace)\n                          </td>\n                        </tr>\n                      </table>\n                    </td>\n                  </tr>\n                </table>\n              </td>\n            </tr>\n            <!-- Botões de Ação (CTA) -->\n            <tr>\n              <td align=\"center\" style=\"padding:18px 24px 22px;\">\n                <table role=\"presentation\" border=\"0\" cellspacing=\"0\" cellpadding=\"0\">\n                  <tr>\n                    <td align=\"center\" style=\"border-radius:8px;background:#238636;\">\n                      <a href=\"{{ $('[CONFIG] Definir Parâmetros').first().json.SHAREPOINT_WEB_URL }}\"\n                         target=\"_blank\"\n                         style=\"display:inline-block;padding:12px 24px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;border:1px solid #2ea043;\">\n                        Acessar Diretório no SharePoint\n                      </a>\n                    </td>\n                  </tr>\n                </table>\n                <div style=\"margin-top:12px;\">\n                  <a href=\"{{ $('[CONFIG] Definir Parâmetros').first().json.INTRANET_URL }}\"\n                     target=\"_blank\"\n                     style=\"font-size:12px;color:#8b949e;text-decoration:underline;\">\n                    Abrir Portal Corporativo\n                  </a>\n                </div>\n              </td>\n            </tr>\n            <!-- Rodapé Institucional -->\n            <tr>\n              <td style=\"padding:14px 24px;border-top:1px solid #30363d;background:#0f141c;border-radius:0 0 12px 12px;\">\n                <div style=\"font-size:11px;color:#8b949e;line-height:1.5;\">\n                  Notificação automática da Esteira de Sincronização SFTP • Automação Corporativa<br/>\n                  Em caso de divergências ou solicitação de suporte, acione o canal de suporte técnico.\n                </div>\n              </td>\n            </tr>\n          </table>\n        </td>\n      </tr>\n    </table>\n  </body>\n</html>",
+        "additionalFields": {
+          "bccRecipients": "={{ $('[CONFIG] Definir Parâmetros').first().json.EMAIL_BCC }}",
+          "from": "={{ $('[CONFIG] Definir Parâmetros').first().json.EMAIL_SENDER }}",
+          "bodyContentType": "html"
+        }
+      },
+      "type": "n8n-nodes-base.microsoftOutlook",
+      "typeVersion": 2,
+      "position": [
+        3328,
+        1392
+      ],
+      "id": "00000000-0000-4000-8000-000000000023",
+      "name": "[EMAIL] Notificar Sucesso Equipe",
+      "notesInFlow": true,
+      "credentials": {
+        "microsoftOutlookOAuth2Api": {
+          "name": "Microsoft_Outlook_OAuth2"
+        }
+      },
+      "notes": "Dispara 1 único e-mail consolidado com todos os arquivos do lote."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "[GATILHO] Agendamento 07h": {
+      "main": [
+        [
+          {
+            "node": "[CONFIG] Definir Parâmetros",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[CONFIG] Definir Parâmetros": {
+      "main": [
+        [
+          {
+            "node": "[GATE] Testar Acesso SharePoint",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[GATE] Testar Acesso SharePoint": {
+      "main": [
+        [
+          {
+            "node": "[GATE] Repositório Acessível?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[GATE] Repositório Acessível?": {
+      "main": [
+        [
+          {
+            "node": "[SFTP] Listar Arquivos Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[ERRO] SharePoint Inacessível",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[SFTP] Listar Arquivos Uploads": {
+      "main": [
+        [
+          {
+            "node": "[FILTRO] Identificar Arquivo D-1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[FILTRO] Identificar Arquivo D-1": {
+      "main": [
+        [
+          {
+            "node": "[DECISÃO] Arquivo D-1 Localizado?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[DECISÃO] Arquivo D-1 Localizado?": {
+      "main": [
+        [
+          {
+            "node": "[METADADOS] Padronizar Nomenclatura",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "[EMAIL] Notificar Sem Movimento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[EMAIL] Notificar Sem Movimento": {
+      "main": [
+        [
+          {
+            "node": "[OBSERVABILIDADE] Registrar Execução",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[METADADOS] Padronizar Nomenclatura": {
+      "main": [
+        [
+          {
+            "node": "[SFTP] Baixar Arquivo D-1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[SFTP] Baixar Arquivo D-1": {
+      "main": [
+        [
+          {
+            "node": "[SHAREPOINT] Upload Arquivo D-1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[SHAREPOINT] Upload Arquivo D-1": {
+      "main": [
+        [
+          {
+            "node": "[CONSOLIDAÇÃO] Agrupar Arquivos Enviados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[CONSOLIDAÇÃO] Agrupar Arquivos Enviados": {
+      "main": [
+        [
+          {
+            "node": "[EMAIL] Notificar Sucesso Equipe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "[EMAIL] Notificar Sucesso Equipe": {
+      "main": [
+        [
+          {
+            "node": "[OBSERVABILIDADE] Registrar Execução",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "{{WORKFLOW_ID_ERROR_HANDLER}}"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "nodeGroups": [],
+  "tags": [],
+  "staticData": null
+}
